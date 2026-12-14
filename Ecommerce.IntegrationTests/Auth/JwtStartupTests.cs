@@ -19,10 +19,13 @@ public sealed class JwtStartupTests
     [InlineData("")]
     [InlineData("too-short")]
     [InlineData("0123456789012345678901234567890")] // 31 bytes
-    public void Startup_ShouldFail_WhenTheJwtSecretKeyIsMissingOrShorterThan32Bytes(string secretKey)
+    public async Task Startup_ShouldFail_WhenTheJwtSecretKeyIsMissingOrShorterThan32Bytes(string secretKey)
     {
         // Arrange
-        using WebApplicationFactory<Program> factory = _factory.WithWebHostBuilder(builder =>
+        // The new host seeds the database when it has no users, and the seed can collide with rows an earlier test left.
+        await _factory.ResetDatabaseAsync();
+
+        await using WebApplicationFactory<Program> factory = _factory.WithWebHostBuilder(builder =>
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
                 new Dictionary<string, string?> { ["Jwt:SecretKey"] = secretKey })));
 
@@ -39,10 +42,12 @@ public sealed class JwtStartupTests
     }
 
     [Fact]
-    public void Startup_ShouldSucceed_WhenTheJwtSecretKeyIs32Bytes()
+    public async Task Startup_ShouldSucceed_WhenTheJwtSecretKeyIs32Bytes()
     {
         // Arrange
-        using WebApplicationFactory<Program> factory = _factory.WithWebHostBuilder(builder =>
+        await _factory.ResetDatabaseAsync();
+
+        await using WebApplicationFactory<Program> factory = _factory.WithWebHostBuilder(builder =>
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
                 new Dictionary<string, string?> { ["Jwt:SecretKey"] = "01234567890123456789012345678901" })));
 
