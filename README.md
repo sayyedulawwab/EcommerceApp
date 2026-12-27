@@ -2,6 +2,22 @@
 
 A REST API for an ecommerce platform: products, categories, orders, product reviews, and user registration/login with JWT authentication. It is a work in progress.
 
+## Reading the Clean Architecture series?
+
+The code for each part of the [Clean Architecture in .NET series](https://sayyedulawwab.com/blog/series/clean-architecture/) is at its own tag, `series-part-1` to `series-part-12`. `main` keeps changing after the series, so use the tag to follow an article:
+
+```bash
+git clone --branch series-part-1 https://github.com/sayyedulawwab/EcommerceApp.git
+```
+
+The tags are snapshots and don't get package upgrades. A security advisory published later can make a tag's restore fail with an error from NU1901 to NU1904. To build it anyway, for learning on your own machine, turn the check off for that build:
+
+```bash
+dotnet build EcommerceApp.slnx -p:NuGetAudit=false
+```
+
+Before you deploy a tag's code anywhere, upgrade the packages that the error names instead.
+
 ## Features
 
 - **Products:** add, edit, delete, get by id (with its reviews), and search with filtering, sorting, paging and Redis caching (HybridCache: in-memory in front of Redis, cleared by tag)
