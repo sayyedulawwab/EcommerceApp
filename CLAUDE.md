@@ -51,7 +51,7 @@ dotnet test --project Ecommerce.IntegrationTests/Ecommerce.IntegrationTests.cspr
 # Add an EF migration (EF tools package lives in the API project)
 dotnet ef migrations add <Name> --project Ecommerce.Infrastructure --startup-project Ecommerce.API
 
-# Pipelines: .github/workflows/ci.yml (PR build and test), azure-pipelines.yml + .azure-pipelines/templates/ (build and deploy on the server's agent), deploy/
+# Pipelines: .github/workflows/ci.yml (PR build and test), .github/workflows/package-audit.yml (weekly vulnerable-package check), azure-pipelines.yml + .azure-pipelines/templates/ (build and deploy on the server's agent), deploy/
 # Check deploy scripts after a change: bash -n deploy/deploy.sh deploy/host/*.sh (and shellcheck)
 
 # Run the full stack in Docker. Infra is a separate compose project (`ecommerce-infra`) that creates the shared

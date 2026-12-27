@@ -1,0 +1,75 @@
+name: Package audit
+
+# A security advisory can be published at any time, and from then on restore fails (NU1901-NU1904 are errors).
+# This finds it within a week, instead of at the next build, which may be an urgent fix.
+# GitHub pauses scheduled workflows in a public repo after 60 days without activity: re-enable it in the Actions tab.
+on:
+  schedule:
+    - cron: "17 3 * * 1" # Mondays, 03:17 UTC
+  workflow_dispatch:
+  # Tests a change to this file before it is merged.
+  pull_request:
+    branches: [main]
+    paths: [.github/workflows/package-audit.yml]
+
+permissions: {}
+
+jobs:
+  # Fails when a package needs an upgrade.
+  current-code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      # NU1900 (the advisories couldn't be downloaded) is only a warning in a build. Here it means nothing was checked.
+      - name: Restore and audit
+        run: |
+          set -o pipefail
+          dotnet restore EcommerceApp.slnx | tee restore.log
+          if grep -q NU1900 restore.log; then
+            echo "::error::The advisories couldn't be downloaded, so nothing was checked. Run this again."
+            exit 1
+          fi
+
+  # The article series' tags are snapshots and don't get upgrades, so a failure here is only a warning on the run.
+  series-tags:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # with every tag
+
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Restore every series tag
+        run: |
+          tags="$(git tag --list 'series-part-*' --sort=version:refname)"
+          if [ -z "$tags" ]; then
+            echo "::error::No series-part-* tags found."
+            exit 1
+          fi
+          for tag in $tags; do
+            folder="$RUNNER_TEMP/$tag"
+            git worktree add --quiet --detach "$folder" "$tag"
+            if dotnet restore "$folder/EcommerceApp.slnx" > "$folder.log" 2>&1; then
+              echo "$tag: restores"
+            else
+              cat "$folder.log"
+              echo "::warning title=$tag::No longer restores: $(grep -oE 'NU[0-9]{4}' "$folder.log" | sort -u | tr '\n' ' ')"
+            fi
+          done
