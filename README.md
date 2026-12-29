@@ -24,7 +24,7 @@ Before you deploy a tag's code anywhere, upgrade the packages that the error nam
 - **Categories:** add, edit, delete, list, and get by id
 - **Orders:** place an order for the signed-in user (with an optional coupon), cancel it before payment, and list the user's own orders
 - **Reviews:** rate (1–5) and comment on a product
-- **Users:** register and log in (bcrypt-hashed passwords, 15-minute JWT access tokens and rotating refresh tokens in HttpOnly cookies, a CSRF header check, per-IP sliding-window rate limits on `/auth`, emails stored lowercase)
+- **Users:** register, log in and read the signed-in user's profile (bcrypt-hashed passwords, 15-minute JWT access tokens and rotating refresh tokens in HttpOnly cookies, a CSRF header check, per-IP sliding-window rate limits on `/auth`, emails stored lowercase)
 
 ## Technologies
 
@@ -127,6 +127,14 @@ The API is built for a browser frontend served from the same origin. Tokens neve
 POST /api/v1/auth/register
 { "firstName": "John", "lastName": "Doe", "email": "john.doe@example.com", "password": "Password123!" }
 ```
+
+### Users
+
+| Method | Route                   | Description                                                     |
+| ------ | ----------------------- | --------------------------------------------------------------- |
+| GET    | `/api/v1/users/me` 🔒   | Get the signed-in user: `id`, `firstName`, `lastName`, `email`, `isAdmin` |
+
+The tokens are in `HttpOnly` cookies that page scripts can't read, so this is how a frontend finds out who is signed in. `isAdmin` is read from the database, but admin endpoints check the role in the access token. After the flag changes, the two can differ until the token is refreshed (at most 15 minutes). A valid token whose user no longer exists gets 401 `User.NoLongerExists`.
 
 ### Products
 
