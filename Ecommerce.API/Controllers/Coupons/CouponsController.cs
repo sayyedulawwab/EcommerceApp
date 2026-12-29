@@ -1,5 +1,6 @@
 using Asp.Versioning;
 using Ecommerce.API.Extensions;
+using Ecommerce.API.Infrastructure;
 using Ecommerce.Application.Abstractions.Auth;
 using Ecommerce.Application.Abstractions.Messaging;
 using Ecommerce.Application.Coupons;
@@ -15,10 +16,15 @@ namespace Ecommerce.API.Controllers.Coupons;
 [Route("api/v{v:apiVersion}/coupons")]
 [ApiController]
 [Authorize(Roles = Roles.Admin)]
+[ProducesProblem(StatusCodes.Status401Unauthorized)]
+[ProducesProblem(StatusCodes.Status403Forbidden)]
 public class CouponsController() : ControllerBase
 {
     [MapToApiVersion(1)]
     [HttpPost]
+    [ProducesResponseType<IdResponse>(StatusCodes.Status201Created, "application/json")]
+    [ProducesProblem(StatusCodes.Status400BadRequest)]
+    [ProducesProblem(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> AddCoupon(AddCouponRequest request, ICommandHandler<AddCouponCommand, Guid> handler, CancellationToken cancellationToken)
     {
         var command = new AddCouponCommand(request.Code, request.PercentOff, request.StartsOn.UtcDateTime, request.ExpiresOn.UtcDateTime, request.MaxRedemptions);
@@ -30,11 +36,12 @@ public class CouponsController() : ControllerBase
             return result.Error.ToActionResult();
         }
 
-        return Created(string.Empty, new { id = result.Value });
+        return Created(string.Empty, new IdResponse(result.Value));
     }
 
     [MapToApiVersion(1)]
     [HttpGet]
+    [ProducesResponseType<IReadOnlyList<CouponResponse>>(StatusCodes.Status200OK, "application/json")]
     public async Task<IActionResult> GetCoupons(IQueryHandler<GetCouponsQuery, IReadOnlyList<CouponResponse>> handler, CancellationToken cancellationToken)
     {
         var query = new GetCouponsQuery();
@@ -51,6 +58,10 @@ public class CouponsController() : ControllerBase
 
     [MapToApiVersion(1)]
     [HttpPut("{id:guid}")]
+    [ProducesResponseType<IdResponse>(StatusCodes.Status200OK, "application/json")]
+    [ProducesProblem(StatusCodes.Status400BadRequest)]
+    [ProducesProblem(StatusCodes.Status404NotFound)]
+    [ProducesProblem(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> EditCoupon(Guid id, EditCouponRequest request, ICommandHandler<EditCouponCommand, Guid> handler, CancellationToken cancellationToken)
     {
         var command = new EditCouponCommand(id, request.PercentOff, request.StartsOn.UtcDateTime, request.ExpiresOn.UtcDateTime, request.MaxRedemptions);
@@ -62,11 +73,15 @@ public class CouponsController() : ControllerBase
             return result.Error.ToActionResult();
         }
 
-        return Ok(new { id = result.Value });
+        return Ok(new IdResponse(result.Value));
     }
 
     [MapToApiVersion(1)]
     [HttpDelete("{id:guid}")]
+    [ProducesResponseType<IdResponse>(StatusCodes.Status200OK, "application/json")]
+    [ProducesProblem(StatusCodes.Status400BadRequest)]
+    [ProducesProblem(StatusCodes.Status404NotFound)]
+    [ProducesProblem(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> DeleteCoupon(Guid id, ICommandHandler<DeleteCouponCommand, Guid> handler, CancellationToken cancellationToken)
     {
         var command = new DeleteCouponCommand(id);
@@ -78,6 +93,6 @@ public class CouponsController() : ControllerBase
             return result.Error.ToActionResult();
         }
 
-        return Ok(new { id = result.Value });
+        return Ok(new IdResponse(result.Value));
     }
 }

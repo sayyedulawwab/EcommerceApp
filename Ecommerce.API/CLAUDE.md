@@ -6,9 +6,13 @@ HTTP layer: resource-based, versioned controllers that map request DTOs to comma
 
 ```
 Controllers/{Resource}/     {Resource}Controller.cs + {Verb}{Entity}Request.cs records
+Controllers/IdResponse.cs   The { "id": "..." } body of a create, edit or delete
 Extensions/                 ErrorMappingExtensions (Error → IActionResult), MiddlewareExtensions,
                             DevelopmentDatabaseExtensions (dev migrate + seed), ApplicationBuilderExtensions
-Infrastructure/             ExceptionHandler (IExceptionHandler → 409 for ConcurrencyException, else 500 ProblemDetails)
+Infrastructure/             ExceptionHandler (IExceptionHandler → 409 for ConcurrencyException, else 500),
+                            ApiProblemDetails (the error body), ProducesProblemAttribute (declares an error status),
+                            AuthorizationResultHandler (body of 401/403), InvalidModelStateResponse (400 for a
+                            request that can't be bound), RequestErrors
 Middleware/                 CorrelationIdMiddleware (CorrelationId), CsrfHeaderMiddleware (X-CSRF on writes)
 DependencyInjection.cs      AddPresentation()
 Program.cs                  Host, logging, OpenTelemetry, versioning, pipeline
@@ -28,6 +32,12 @@ public class CategoriesController() : ControllerBase
 {
     [MapToApiVersion(1)]
     [HttpPut("{id}")]
+    [ProducesResponseType<IdResponse>(StatusCodes.Status200OK, "application/json")]
+    [ProducesProblem(StatusCodes.Status400BadRequest)]
+    [ProducesProblem(StatusCodes.Status401Unauthorized)]
+    [ProducesProblem(StatusCodes.Status403Forbidden)]
+    [ProducesProblem(StatusCodes.Status404NotFound)]
+    [ProducesProblem(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> EditCategory(Guid id, EditCategoryRequest request, ICommandHandler<EditCategoryCommand, Guid> handler, CancellationToken cancellationToken)
     {
         var command = new EditCategoryCommand(id, request.Name, request.Code);
@@ -39,7 +49,7 @@ public class CategoriesController() : ControllerBase
             return result.Error.ToActionResult();
         }
 
-        return Ok(new { id = result.Value });
+        return Ok(new IdResponse(result.Value));
     }
 }
 ```
@@ -53,22 +63,30 @@ Rules:
 - **Inject the handler as an action parameter** (`ICommandHandler<TCommand, TResponse>` / `IQueryHandler<TQuery, TResponse>`); `[ApiController]` infers `[FromServices]`. Parameter order is route values, request body/query, handler, then `CancellationToken cancellationToken` last.
 - Action names are `{Verb}{Entity}` (`AddProduct`, `GetProduct`, `SearchProduct`, `EditProduct`, `DeleteProduct`, `PlaceOrder`, `GiveReview`).
 - **Map request → command/query explicitly** with `new XCommand(...)`. The route `id` goes into the command separately from the body.
-- **Current user:** read `User?.FindFirst(ClaimTypes.NameIdentifier)`. If it's missing, return `Unauthorized()`. Otherwise `Guid.Parse` it and pass it as the command's `UserId`. Never accept the user id from the request body.
+- **Current user:** read `User?.FindFirst(ClaimTypes.NameIdentifier)`. If it's missing, return `RequestErrors.Unauthenticated.ToActionResult()`. Otherwise `Guid.Parse` it and pass it as the command's `UserId`. Never accept the user id from the request body.
 - One `if (result.IsFailure) { return result.Error.ToActionResult(); }` block, then the success response.
+
+### Declared responses (OpenAPI)
+
+**Every new action declares its success and error types, and `Ecommerce.API.json` is committed with the change.** The build regenerates the file, and clients generate their types from it.
+
+- Success: `[ProducesResponseType<T>(StatusCodes.Status200OK, "application/json")]` with the status the action really returns, or `[ProducesResponseType(StatusCodes.Status204NoContent)]`.
+- Errors: one `[ProducesProblem(status)]` for each status the action can return. 400: it has a validator or binds a body, query or route value. 401: it needs a signed-in user or checks a credential. 403: it needs a role, or it isn't a GET (the CSRF header). 404 and 409: its handler or domain can fail that way, or it can lose a concurrent write. 429: rate limited. 500 is not declared.
+- Put a `[ProducesProblem]` on the controller only when it is true for every action in it (`AuthController`: 403, 429; `CouponsController`: 401, 403).
 
 ### Success responses
 
 | Operation             | Response                                                                 |
 | --------------------- | ------------------------------------------------------------------------ |
-| Create (POST)         | 201: `Created(string.Empty, new { id = result.Value })`                   |
+| Create (POST)         | 201: `Created(string.Empty, new IdResponse(result.Value))`                |
 | Get / list / search   | 200: `Ok(result.Value)`                                                   |
-| Update (PUT)          | 200: `Ok(new { id = result.Value })`                                      |
-| Delete (DELETE)       | 200: `Ok(new { id = result.Value })`                                      |
-| Register / Login, refresh, logout | 200: `Ok(new { id = result.Value })` / 204 with the auth cookies set or cleared, no body |
+| Update (PUT)          | 200: `Ok(new IdResponse(result.Value))`                                   |
+| Delete (DELETE)       | 200: `Ok(new IdResponse(result.Value))`                                   |
+| Register / Login, refresh, logout | 200: `Ok(new IdResponse(result.Value))` / 204 with the auth cookies set or cleared, no body |
 
 ### Error responses
 
-Every failure is an RFC 9457 `ProblemDetails` (`application/problem+json`). `ErrorMappingExtensions.ToProblemDetails(this Error error)` is the **only** place `Error.Code` is mapped to HTTP, and both `ToActionResult()` and `ExceptionHandler` go through it:
+Every failure is an RFC 9457 problem (`application/problem+json`) of type `ApiProblemDetails`: `ProblemDetails` plus `code` and, for validation only, `errors`. The same class describes the body in the OpenAPI document. `ErrorMappingExtensions.ToProblemDetails(this Error error)` is the **only** place `Error.Code` is mapped to HTTP, and it builds every error body the application writes. Three responses come from the framework instead, without a `code`: 415 for a wrong `Content-Type`, and an empty 404 or 405 when no route or method matches.
 
 | `Error.Code` (`System.Net.HttpStatusCode`) | Status | `title`          |
 | ------------------------------------------ | ------ | ---------------- |
@@ -77,10 +95,15 @@ Every failure is an RFC 9457 `ProblemDetails` (`application/problem+json`). `Err
 | `Forbidden`                                | 403    | `Forbidden`      |
 | `NotFound`                                 | 404    | `Not Found`      |
 | `Conflict`                                 | 409    | `Conflict`       |
+| `RequestEntityTooLarge`                    | 413    | `Content Too Large` |
+| `TooManyRequests`                          | 429    | `Too Many Requests` |
+| `ServiceUnavailable`                       | 503    | `Service Unavailable` |
 | `InternalServerError` / any other          | 500    | `Server failure` |
 
-- `type` links the RFC 9110 section for the status, `detail` is `Error.Description`, and the `code` extension is `Error.Name` (`Category.NameAlreadyExists`), which clients branch on.
-- A `ValidationError` adds an `errors` extension: one `{ code, detail }` per failed rule.
+- `type` links the RFC section for the status, `detail` is `Error.Description`, and `code` is `Error.Name` (`Category.NameAlreadyExists`), which clients branch on.
+- A `ValidationError` fills `errors`: one `{ code, detail }` per failed rule, with the field name as `code`.
+- A request that can't be bound (wrong JSON type, broken JSON, a bad query or route value) gets the same 400 from `InvalidModelStateResponse`: `code` is the field name (`OrderItems[0].Quantity`) with a fixed text, or `Request.InvalidBody` when no field is known. Parser and model binding messages never reach the client.
+- The authorization step's 401 and 403 have the codes `Request.Unauthenticated` and `Request.Forbidden` (`AuthorizationResultHandler`).
 - If a domain error uses a status that isn't listed here, add a case to this switch; otherwise it is returned as 500.
 - Unhandled exceptions go to `ExceptionHandler`. A `ConcurrencyException` is logged as a warning and becomes a 409 with code `Concurrency.Conflict`. Anything else is logged as an error and becomes a 500 with code `Server.Failure` and a fixed message: the exception message can contain SQL, table names or stack details, so it never reaches the client.
 
@@ -101,6 +124,7 @@ Every failure is an RFC 9457 `ProblemDetails` (`application/problem+json`). `Err
   ```
 - Search/filter requests bind with `[FromQuery]` and use nullable properties for optional filters (`SearchProductRequest`).
 - Nested line items are a second record in the same file (`PlaceOrderProductRequest` inside `PlaceOrderRequest.cs`).
+- JSON numbers must be sent as numbers: `"quantity": "5"` is a 400. `NumberHandling = Strict` is set in both the MVC and the HTTP `JsonOptions` (`DependencyInjection.cs`), because controllers read one and the OpenAPI generator the other.
 
 ---
 

@@ -1,0 +1,75 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using Ecommerce.IntegrationTests.Infrastructure;
+
+namespace Ecommerce.IntegrationTests.OpenApi;
+
+// Clients generate their types from this document, so a gap in it becomes a wrong type there.
+public sealed class OpenApiDocumentTests
+{
+    private readonly IntegrationTestFactory _factory;
+
+    public OpenApiDocumentTests(IntegrationTestFactory factory)
+    {
+        _factory = factory;
+    }
+
+    [Fact]
+    public async Task GetDocument_ShouldDescribeTheSuccessResponseOfEveryOperation()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        // Act
+        JsonElement document = await _factory.Client.GetFromJsonAsync<JsonElement>("/openapi/v1.json", TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.All(
+            document.GetProperty("paths").EnumerateObject().SelectMany(path => path.Value.EnumerateObject()),
+            operation =>
+            {
+                JsonProperty success = Assert.Single(
+                    operation.Value.GetProperty("responses").EnumerateObject(),
+                    response => response.Name.StartsWith('2'));
+
+                // Only 204 has no body.
+                if (success.Name != "204")
+                {
+                    Assert.True(success.Value.GetProperty("content").GetProperty("application/json").TryGetProperty("schema", out _));
+                }
+            });
+    }
+
+    [Fact]
+    public async Task GetDocument_ShouldDescribeNumbersOnlyAsNumbers()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        // Act
+        JsonElement document = await _factory.Client.GetFromJsonAsync<JsonElement>("/openapi/v1.json", TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.DoesNotContain(TypeLists(document), types =>
+            types.Contains("string") && (types.Contains("number") || types.Contains("integer")));
+    }
+
+    // Every "type" in the document that is a list, such as ["null", "string"].
+    private static IEnumerable<string?[]> TypeLists(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Array)
+        {
+            return element.EnumerateArray().SelectMany(TypeLists);
+        }
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            return [];
+        }
+
+        return element.EnumerateObject().SelectMany(property =>
+            property.Name == "type" && property.Value.ValueKind == JsonValueKind.Array
+                ? [property.Value.EnumerateArray().Select(type => type.GetString()).ToArray()]
+                : TypeLists(property.Value));
+    }
+}

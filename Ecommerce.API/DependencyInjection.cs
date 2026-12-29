@@ -1,5 +1,7 @@
-﻿using Ecommerce.API.Infrastructure;
+﻿using System.Text.Json.Serialization;
+using Ecommerce.API.Infrastructure;
 using Ecommerce.Infrastructure.Auth;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.OpenApi;
 
 namespace Ecommerce.API;
@@ -35,8 +37,15 @@ public static class DependencyInjection
             return Task.CompletedTask;
         }));
 
-        services.AddControllers();
+        // A number sent as text ("5") is rejected, so the OpenAPI document can describe plain numbers.
+        // Controllers read MvcJsonOptions; the OpenAPI generator reads the HTTP JsonOptions. Keep them equal.
+        services.AddControllers()
+            .AddJsonOptions(options => options.JsonSerializerOptions.NumberHandling = JsonNumberHandling.Strict)
+            .ConfigureApiBehaviorOptions(options => options.InvalidModelStateResponseFactory = InvalidModelStateResponse.Create);
+        services.ConfigureHttpJsonOptions(options => options.SerializerOptions.NumberHandling = JsonNumberHandling.Strict);
         services.AddEndpointsApiExplorer();
+
+        services.AddSingleton<IAuthorizationMiddlewareResultHandler, AuthorizationResultHandler>();
 
         services.AddTrustedForwardedHeaders(configuration);
         services.AddAuthRateLimiting();

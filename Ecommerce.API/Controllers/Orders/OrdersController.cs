@@ -1,5 +1,6 @@
 ﻿using Asp.Versioning;
 using Ecommerce.API.Extensions;
+using Ecommerce.API.Infrastructure;
 using Ecommerce.Application.Abstractions.Messaging;
 using Ecommerce.Application.Abstractions.Paging;
 using Ecommerce.Application.Orders.CancelOrder;
@@ -18,12 +19,18 @@ public class OrdersController() : ControllerBase
 {
     [MapToApiVersion(1)]
     [HttpPost]
+    [ProducesResponseType<IdResponse>(StatusCodes.Status201Created, "application/json")]
+    [ProducesProblem(StatusCodes.Status400BadRequest)]
+    [ProducesProblem(StatusCodes.Status401Unauthorized)]
+    [ProducesProblem(StatusCodes.Status403Forbidden)]
+    [ProducesProblem(StatusCodes.Status404NotFound)]
+    [ProducesProblem(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> PlaceOrder([FromBody] PlaceOrderRequest request, ICommandHandler<PlaceOrderCommand, Guid> handler, CancellationToken cancellationToken)
     {
         Claim? userIdClaim = User?.FindFirst(ClaimTypes.NameIdentifier);
         if (userIdClaim == null || string.IsNullOrEmpty(userIdClaim.Value))
         {
-            return Unauthorized();
+            return RequestErrors.Unauthenticated.ToActionResult();
         }
         var userId = Guid.Parse(userIdClaim.Value);
 
@@ -40,17 +47,23 @@ public class OrdersController() : ControllerBase
             return result.Error.ToActionResult();
         }
 
-        return Created(string.Empty, new { id = result.Value });
+        return Created(string.Empty, new IdResponse(result.Value));
     }
 
     [MapToApiVersion(1)]
     [HttpPost("{id:guid}/cancel")]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesProblem(StatusCodes.Status400BadRequest)]
+    [ProducesProblem(StatusCodes.Status401Unauthorized)]
+    [ProducesProblem(StatusCodes.Status403Forbidden)]
+    [ProducesProblem(StatusCodes.Status404NotFound)]
+    [ProducesProblem(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> CancelOrder(Guid id, ICommandHandler<CancelOrderCommand> handler, CancellationToken cancellationToken)
     {
         Claim? userIdClaim = User?.FindFirst(ClaimTypes.NameIdentifier);
         if (userIdClaim == null || string.IsNullOrEmpty(userIdClaim.Value))
         {
-            return Unauthorized();
+            return RequestErrors.Unauthenticated.ToActionResult();
         }
         var userId = Guid.Parse(userIdClaim.Value);
 
@@ -68,12 +81,15 @@ public class OrdersController() : ControllerBase
 
     [MapToApiVersion(1)]
     [HttpGet]
+    [ProducesResponseType<PagedList<OrderResponse>>(StatusCodes.Status200OK, "application/json")]
+    [ProducesProblem(StatusCodes.Status400BadRequest)]
+    [ProducesProblem(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> SearchOrders([FromQuery] SearchOrdersRequest request, IQueryHandler<SearchOrdersQuery, PagedList<OrderResponse>> handler, CancellationToken cancellationToken)
     {
         Claim? userIdClaim = User?.FindFirst(ClaimTypes.NameIdentifier);
         if (userIdClaim == null || string.IsNullOrEmpty(userIdClaim.Value))
         {
-            return Unauthorized();
+            return RequestErrors.Unauthenticated.ToActionResult();
         }
         var userId = Guid.Parse(userIdClaim.Value);
 

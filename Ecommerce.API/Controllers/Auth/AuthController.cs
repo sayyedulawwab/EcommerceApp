@@ -16,11 +16,16 @@ using Microsoft.AspNetCore.RateLimiting;
 namespace Ecommerce.API.Controllers.Auth;
 [Route("api/v{v:apiVersion}/auth")]
 [ApiController]
+[ProducesProblem(StatusCodes.Status403Forbidden)]
+[ProducesProblem(StatusCodes.Status429TooManyRequests)]
 public class AuthController() : ControllerBase
 {
     [MapToApiVersion(1)]
     [HttpPost("register")]
     [EnableRateLimiting(CredentialsRateLimitOptions.PolicyName)]
+    [ProducesResponseType<IdResponse>(StatusCodes.Status200OK, "application/json")]
+    [ProducesProblem(StatusCodes.Status400BadRequest)]
+    [ProducesProblem(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Register(
         RegisterUserRequest request,
         ICommandHandler<RegisterUserCommand, Guid> handler,
@@ -39,12 +44,15 @@ public class AuthController() : ControllerBase
             return result.Error.ToActionResult();
         }
 
-        return Ok(new { id = result.Value });
+        return Ok(new IdResponse(result.Value));
     }
 
     [MapToApiVersion(1)]
     [HttpPost("login")]
     [EnableRateLimiting(CredentialsRateLimitOptions.PolicyName)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesProblem(StatusCodes.Status400BadRequest)]
+    [ProducesProblem(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> Login(
         LoginUserRequest request,
         ICommandHandler<LoginUserCommand, AuthTokensResponse> handler,
@@ -68,6 +76,9 @@ public class AuthController() : ControllerBase
     [MapToApiVersion(1)]
     [HttpPost("refresh")]
     [EnableRateLimiting(TokensRateLimitOptions.PolicyName)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesProblem(StatusCodes.Status400BadRequest)]
+    [ProducesProblem(StatusCodes.Status401Unauthorized)]
     public async Task<IActionResult> Refresh(
         ICommandHandler<RefreshAccessTokenCommand, AuthTokensResponse> handler,
         CancellationToken cancellationToken)
@@ -99,6 +110,8 @@ public class AuthController() : ControllerBase
     [MapToApiVersion(1)]
     [HttpPost("logout")]
     [EnableRateLimiting(TokensRateLimitOptions.PolicyName)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesProblem(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Logout(
         ICommandHandler<LogoutUserCommand> handler,
         CancellationToken cancellationToken)
