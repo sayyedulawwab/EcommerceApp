@@ -13,6 +13,7 @@ using Ecommerce.Infrastructure;
 using Ecommerce.Infrastructure.Auth;
 using Ecommerce.IntegrationTests.Helpers;
 using Ecommerce.IntegrationTests.Infrastructure;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Net.Http.Headers;
@@ -59,6 +60,35 @@ public sealed class AccessTokenCookieTests
 
         // Assert
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal("Bearer", Assert.Single(response.Headers.WwwAuthenticate).Scheme);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+
+        ProblemDetails? problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.NotNull(problem);
+        Assert.Equal("Request.Unauthenticated", problem.Extensions["code"]?.ToString());
+        Assert.False(problem.Extensions.ContainsKey("errors"));
+    }
+
+    [Fact]
+    public async Task AddCategory_ShouldReturnForbiddenWithACode_WhenTheTokenBelongsToACustomer()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        using HttpClient client = await CreateSignedInClientAsync(isAdmin: false);
+
+        // Act
+        HttpResponseMessage response = await client.PostAsJsonAsync("/api/v1/categories", new AddCategoryRequest("Electronics", "ELEC"), cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
+
+        ProblemDetails? problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.NotNull(problem);
+        Assert.Equal("Request.Forbidden", problem.Extensions["code"]?.ToString());
     }
 
     [Fact]

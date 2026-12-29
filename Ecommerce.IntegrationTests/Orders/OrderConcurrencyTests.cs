@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Ecommerce.API.Controllers;
 using Ecommerce.API.Controllers.Orders;
 using Ecommerce.Application.Exceptions;
 using Ecommerce.Domain.Categories;

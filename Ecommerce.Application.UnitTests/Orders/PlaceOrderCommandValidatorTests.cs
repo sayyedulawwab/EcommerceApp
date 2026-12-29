@@ -61,6 +61,16 @@ public class PlaceOrderCommandValidatorTests
         ValidationAssert.HasSingleError(result, "OrderStockItems[1].ProductId");
     }
 
+    [Fact]
+    public void Validate_Should_ReturnErrorForTheItem_WhenAnItemIsNull()
+    {
+        PlaceOrderCommand command = CreateCommand() with { OrderStockItems = [new OrderStockItem(Guid.CreateVersion7(), 1), null!] };
+
+        ValidationResult result = Validator.Validate(command);
+
+        ValidationAssert.HasSingleError(result, "OrderStockItems[1]");
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]

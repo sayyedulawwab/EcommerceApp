@@ -25,6 +25,11 @@ internal sealed class EditProductCommandHandler(
             return Result.Failure<Guid>(ProductErrors.NotFound);
         }
 
+        if (!await dbContext.Categories.AnyAsync(category => category.Id == new CategoryId(request.CategoryId), cancellationToken))
+        {
+            return Result.Failure<Guid>(CategoryErrors.NotFound);
+        }
+
         Result<ProductName> name = ProductName.Create(request.Name);
         Result<ProductDescription> description = ProductDescription.Create(request.Description);
         Result<Currency> currency = Currency.FromCode(request.PriceCurrency);

@@ -42,7 +42,7 @@ internal sealed class ExceptionHandler(ILogger<ExceptionHandler> logger)
             error = ServerFailure;
         }
 
-        var problemDetails = error.ToProblemDetails();
+        ApiProblemDetails problemDetails = error.ToProblemDetails();
 
         httpContext.Response.StatusCode = problemDetails.Status ?? StatusCodes.Status500InternalServerError;
 

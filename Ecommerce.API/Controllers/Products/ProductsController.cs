@@ -2,6 +2,7 @@
 using Asp.Versioning;
 using Ecommerce.Application.Abstractions.Auth;
 using Ecommerce.API.Extensions;
+using Ecommerce.API.Infrastructure;
 using Ecommerce.Application.Abstractions.Messaging;
 using Ecommerce.Application.Products;
 using Ecommerce.Application.Products.AddProduct;
@@ -22,6 +23,11 @@ public class ProductsController() : ControllerBase
     [MapToApiVersion(1)]
     [Authorize(Roles = Roles.Admin)]
     [HttpPost]
+    [ProducesResponseType(typeof(IdResponse), StatusCodes.Status201Created, "application/json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status401Unauthorized, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status403Forbidden, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status404NotFound, "application/problem+json")]
     public async Task<IActionResult> AddProduct(AddProductRequest request, ICommandHandler<AddProductCommand, Guid> handler, CancellationToken cancellationToken)
     {
         var command = new AddProductCommand(request.Name, request.Description, request.PriceCurrency, request.PriceAmount, request.Quantity, request.CategoryId);
@@ -33,12 +39,15 @@ public class ProductsController() : ControllerBase
             return result.Error.ToActionResult();
         }
 
-        return Created(string.Empty, new { id = result.Value });
+        return Created(string.Empty, new IdResponse(result.Value));
     }
 
     [AllowAnonymous]
     [MapToApiVersion(1)]
     [HttpGet("{id}")]
+    [ProducesResponseType(typeof(ProductResponse), StatusCodes.Status200OK, "application/json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status404NotFound, "application/problem+json")]
     public async Task<IActionResult> GetProduct(Guid id, IQueryHandler<GetProductByIdQuery, ProductResponse> handler, CancellationToken cancellationToken)
     {
         var query = new GetProductByIdQuery(id);
@@ -56,6 +65,8 @@ public class ProductsController() : ControllerBase
     [AllowAnonymous]
     [MapToApiVersion(1)]
     [HttpGet]
+    [ProducesResponseType(typeof(PagedList<ProductResponse>), StatusCodes.Status200OK, "application/json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
     public async Task<IActionResult> SearchProduct([FromQuery] SearchProductRequest request, IQueryHandler<SearchProductQuery, PagedList<ProductResponse>> handler, CancellationToken cancellationToken)
     {
         var query = new SearchProductQuery(request.CategoryId, request.MinPrice, request.MaxPrice, request.Keyword, request.Page ?? 0, request.PageSize ?? 0, request.SortColumn, request.SortOrder);
@@ -73,6 +84,12 @@ public class ProductsController() : ControllerBase
     [MapToApiVersion(1)]
     [Authorize(Roles = Roles.Admin)]
     [HttpPut("{id}")]
+    [ProducesResponseType(typeof(IdResponse), StatusCodes.Status200OK, "application/json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status401Unauthorized, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status403Forbidden, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status409Conflict, "application/problem+json")]
     public async Task<IActionResult> EditProduct(Guid id, EditProductRequest request, ICommandHandler<EditProductCommand, Guid> handler, CancellationToken cancellationToken)
     {
         var command = new EditProductCommand(id, request.Name, request.Description, request.PriceCurrency, request.PriceAmount, request.Quantity, request.CategoryId);
@@ -84,12 +101,18 @@ public class ProductsController() : ControllerBase
             return result.Error.ToActionResult();
         }
 
-        return Ok(new { id = result.Value });
+        return Ok(new IdResponse(result.Value));
     }
 
     [MapToApiVersion(1)]
     [Authorize(Roles = Roles.Admin)]
     [HttpDelete("{id}")]
+    [ProducesResponseType(typeof(IdResponse), StatusCodes.Status200OK, "application/json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status401Unauthorized, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status403Forbidden, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status409Conflict, "application/problem+json")]
     public async Task<IActionResult> DeleteProduct(Guid id, ICommandHandler<DeleteProductCommand, Guid> handler, CancellationToken cancellationToken)
     {
         var command = new DeleteProductCommand(id);
@@ -101,6 +124,6 @@ public class ProductsController() : ControllerBase
             return result.Error.ToActionResult();
         }
 
-        return Ok(new { id = result.Value });
+        return Ok(new IdResponse(result.Value));
     }
 }

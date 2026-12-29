@@ -176,6 +176,21 @@ public sealed class PlaceOrderTests
     }
 
     [Fact]
+    public async Task PlaceOrder_ShouldReturnBadRequest_WhenAnItemIsNull()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        var request = new PlaceOrderRequest([null!]);
+
+        // Act
+        HttpResponseMessage response = await _factory.Client.PostAsJsonAsync("/api/v1/orders", request, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
     public async Task PlaceOrder_ShouldReturnBadRequest_WhenQuantityIsNotPositive()
     {
         // Arrange

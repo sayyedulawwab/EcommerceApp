@@ -1,5 +1,6 @@
 ﻿using Asp.Versioning;
 using Ecommerce.API.Extensions;
+using Ecommerce.API.Infrastructure;
 using Ecommerce.Application.Abstractions.Messaging;
 using Ecommerce.Application.Reviews.AddReview;
 using Ecommerce.Domain.Abstractions;
@@ -15,13 +16,18 @@ public class ReviewsController() : ControllerBase
 {
     [MapToApiVersion(1)]
     [HttpPost]
+    [ProducesResponseType(typeof(IdResponse), StatusCodes.Status201Created, "application/json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status401Unauthorized, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status403Forbidden, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status404NotFound, "application/problem+json")]
     public async Task<IActionResult> GiveReview([FromBody] GiveReviewRequest request, ICommandHandler<AddReviewCommand, Guid> handler, CancellationToken cancellationToken)
     {
         Claim? userIdClaim = User?.FindFirst(ClaimTypes.NameIdentifier);
 
         if (userIdClaim?.Value is null)
         {
-            return Unauthorized();
+            return RequestErrors.Unauthenticated.ToActionResult();
         }
 
         var userId = Guid.Parse(userIdClaim.Value);
@@ -35,6 +41,6 @@ public class ReviewsController() : ControllerBase
             return result.Error.ToActionResult();
         }
 
-        return Created(string.Empty, new { id = result.Value });
+        return Created(string.Empty, new IdResponse(result.Value));
     }
 }

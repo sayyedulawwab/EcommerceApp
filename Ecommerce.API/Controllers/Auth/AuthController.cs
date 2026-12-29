@@ -21,6 +21,11 @@ public class AuthController() : ControllerBase
     [MapToApiVersion(1)]
     [HttpPost("register")]
     [EnableRateLimiting(CredentialsRateLimitOptions.PolicyName)]
+    [ProducesResponseType(typeof(IdResponse), StatusCodes.Status200OK, "application/json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status403Forbidden, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status409Conflict, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status429TooManyRequests, "application/problem+json")]
     public async Task<IActionResult> Register(
         RegisterUserRequest request,
         ICommandHandler<RegisterUserCommand, Guid> handler,
@@ -39,12 +44,17 @@ public class AuthController() : ControllerBase
             return result.Error.ToActionResult();
         }
 
-        return Ok(new { id = result.Value });
+        return Ok(new IdResponse(result.Value));
     }
 
     [MapToApiVersion(1)]
     [HttpPost("login")]
     [EnableRateLimiting(CredentialsRateLimitOptions.PolicyName)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status401Unauthorized, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status403Forbidden, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status429TooManyRequests, "application/problem+json")]
     public async Task<IActionResult> Login(
         LoginUserRequest request,
         ICommandHandler<LoginUserCommand, AuthTokensResponse> handler,
@@ -68,6 +78,11 @@ public class AuthController() : ControllerBase
     [MapToApiVersion(1)]
     [HttpPost("refresh")]
     [EnableRateLimiting(TokensRateLimitOptions.PolicyName)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status401Unauthorized, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status403Forbidden, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status429TooManyRequests, "application/problem+json")]
     public async Task<IActionResult> Refresh(
         ICommandHandler<RefreshAccessTokenCommand, AuthTokensResponse> handler,
         CancellationToken cancellationToken)
@@ -99,6 +114,10 @@ public class AuthController() : ControllerBase
     [MapToApiVersion(1)]
     [HttpPost("logout")]
     [EnableRateLimiting(TokensRateLimitOptions.PolicyName)]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status403Forbidden, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status429TooManyRequests, "application/problem+json")]
     public async Task<IActionResult> Logout(
         ICommandHandler<LogoutUserCommand> handler,
         CancellationToken cancellationToken)

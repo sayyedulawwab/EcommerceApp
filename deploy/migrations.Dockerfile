@@ -19,11 +19,7 @@ RUN dotnet restore "Ecommerce.API/Ecommerce.API.csproj" -r linux-x64
 
 COPY . .
 
-# dotnet ef builds and publishes the project itself. The build-time OpenAPI step boots the app, which has no
-# database here, so it is switched off for every MSBuild call through the environment (the csproj only
-# defaults the property to true when nothing set it).
-ENV OpenApiGenerateDocuments=false
-
+# dotnet ef builds and publishes the project itself.
 # --self-contained makes a single file: the final image needs no .NET runtime and no SDK.
 RUN dotnet ef migrations bundle     --project Ecommerce.Infrastructure     --startup-project Ecommerce.API     --configuration Release     --self-contained -r linux-x64     --output /out/efbundle     --force
 
