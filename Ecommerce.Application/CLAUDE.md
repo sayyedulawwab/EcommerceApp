@@ -164,6 +164,7 @@ public class AddProductCommandValidator : AbstractValidator<AddProductCommand>
 - **Every command has a validator, and a query that takes user input gets one too** (`SearchProductQueryValidator`: sort column whitelist, page size at most 100).
 - **Every command has a validator.** String fields get `.MaximumLength(...)` matching their column (names/codes/emails 200, descriptions 2000), currency codes get `.Must(Currency.IsSupported)`, money amounts get `.GreaterThan(0)`, and stock quantities get `.GreaterThanOrEqualTo(0)`. The value objects check the same rules again, so the validator is for early, per-field feedback, not the only guard.
 - Collections: `RuleFor(c => c.Items).NotEmpty();` plus `RuleForEach(c => c.Items).NotNull().ChildRules(item => { item.RuleFor(i => i.Quantity).GreaterThan(0); });` (see `PlaceOrderCommandValidator`). `NotNull()` is needed: the JSON reader accepts `null` as a list item, and `ChildRules` skips it.
+- **An error carries the name the client sent.** When a command's property is named differently from the request's (`ExpiresOnUtc` and `ExpiresOn`), end the rule with `.OverridePropertyName("ExpiresOn")`. A request that can't be bound already uses the request's name, so a client sees one name per field.
 - On failure the decorator returns `ValidationError` (400). Its `Errors` contains `Error.BadRequest(PropertyName, ErrorMessage)` per failure, and the handler is never called.
 
 ---

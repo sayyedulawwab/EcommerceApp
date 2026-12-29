@@ -37,7 +37,7 @@ public class PlaceOrderCommandValidatorTests
     {
         ValidationResult result = Validator.Validate(CreateCommand() with { OrderStockItems = [] });
 
-        ValidationAssert.HasSingleError(result, nameof(PlaceOrderCommand.OrderStockItems));
+        ValidationAssert.HasSingleError(result, "OrderItems");
     }
 
     [Fact]
@@ -58,7 +58,7 @@ public class PlaceOrderCommandValidatorTests
 
         ValidationResult result = Validator.Validate(command);
 
-        ValidationAssert.HasSingleError(result, "OrderStockItems[1].ProductId");
+        ValidationAssert.HasSingleError(result, "OrderItems[1].ProductId");
     }
 
     [Fact]
@@ -68,7 +68,7 @@ public class PlaceOrderCommandValidatorTests
 
         ValidationResult result = Validator.Validate(command);
 
-        ValidationAssert.HasSingleError(result, "OrderStockItems[1]");
+        ValidationAssert.HasSingleError(result, "OrderItems[1]");
     }
 
     [Theory]
@@ -80,7 +80,7 @@ public class PlaceOrderCommandValidatorTests
 
         ValidationResult result = Validator.Validate(command);
 
-        ValidationAssert.HasSingleError(result, "OrderStockItems[0].Quantity");
+        ValidationAssert.HasSingleError(result, "OrderItems[0].Quantity");
     }
 
     // A new list each time, so no test can change another test's command.
