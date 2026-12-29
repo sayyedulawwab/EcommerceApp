@@ -226,6 +226,8 @@ public sealed class SearchProductTests
     [InlineData("pageSize=10&sortColumn=Quantity")]
     [InlineData("pageSize=101")]
     [InlineData("pageSize=10&keyword=ab")]
+    [InlineData("pageSize=10&market=Europe")]
+    [InlineData("pageSize=10&minPrice=10")]
     public async Task SearchProduct_ShouldReturnBadRequest_WhenTheSearchIsInvalid(string queryString)
     {
         // Arrange
@@ -240,12 +242,11 @@ public sealed class SearchProductTests
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
-    // Until the search takes a market, the price filter and sort read the old single price column:
-    // the BDT price, or USD when there is no BDT price.
     [Theory]
-    [InlineData("asc", "Cable", "Mouse")]
-    [InlineData("desc", "Mouse", "Cable")]
-    public async Task SearchProduct_ShouldFilterAndSortByTheOldPriceColumn_WhenSearchingByPrice(string sortOrder, string first, string second)
+    [InlineData("&market=Bangladesh", new[] { "Cable", "Mouse" })]
+    [InlineData("&market=International", new[] { "Keyboard", "Mouse" })]
+    [InlineData("", new[] { "Cable", "Keyboard", "Mouse" })]
+    public async Task SearchProduct_ShouldReturnOnlyWhatIsSoldInTheMarket_WhenAMarketIsChosen(string marketQuery, string[] expectedNames)
     {
         // Arrange
         await _factory.ResetDatabaseAsync();
@@ -254,26 +255,80 @@ public sealed class SearchProductTests
 
         await SeedAsync(category);
         await SeedAsync(
-            ProductData.CreateProduct(category.Id, 20m, "USD", "Cable"),
-            ProductData.CreateProduct(category.Id, 500m, "BDT", "Mouse"),
-            ProductData.CreateProduct(category.Id, 5000m, "BDT", "Keyboard"));
+            ProductData.CreateProductWithPrices(category.Id, 500m, null, "Cable"),
+            ProductData.CreateProductWithPrices(category.Id, null, 20m, "Keyboard"),
+            ProductData.CreateProductWithPrices(category.Id, 1500m, 15m, "Mouse"));
 
         using HttpClient client = _factory.CreateClient();
 
         // Act
-        PagedResponse<ProductResponse> result = await SearchAsync(client, $"/api/v1/products?minPrice=10&maxPrice=1000&sortColumn=PriceAmount&sortOrder={sortOrder}");
+        PagedResponse<ProductResponse> result = await SearchAsync(client, $"{SearchUrl}&sortColumn=Name{marketQuery}");
 
         // Assert
-        Assert.Equal([first, second], result.Items.Select(p => p.Name));
-        Assert.Equal(2, result.TotalCount);
+        Assert.Equal(expectedNames, result.Items.Select(p => p.Name));
+        Assert.Equal(expectedNames.Length, result.TotalCount);
 
-        ProductResponse cable = Assert.Single(result.Items, p => p.Name == "Cable");
-        Assert.Null(cable.PriceBdt);
-        Assert.Equal(20m, cable.PriceUsd);
-
+        // Both prices are returned, whatever the market.
         ProductResponse mouse = Assert.Single(result.Items, p => p.Name == "Mouse");
-        Assert.Equal(500m, mouse.PriceBdt);
-        Assert.Null(mouse.PriceUsd);
+        Assert.Equal(1500m, mouse.PriceBdt);
+        Assert.Equal(15m, mouse.PriceUsd);
+    }
+
+    // The BDT and USD prices put these products in different orders, and each range leaves a different one out.
+    [Theory]
+    [InlineData("Bangladesh", 100, 300, "asc", new[] { "A", "E", "B", "C" })]
+    [InlineData("Bangladesh", 100, 300, "desc", new[] { "C", "B", "E", "A" })]
+    [InlineData("International", 10, 30, "asc", new[] { "B", "C", "D", "A" })]
+    [InlineData("International", 10, 30, "desc", new[] { "A", "D", "C", "B" })]
+    public async Task SearchProduct_ShouldFilterAndSortByTheMarketPrice_WhenSearchingByPrice(string market, int minPrice, int maxPrice, string sortOrder, string[] expectedNames)
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        Category category = CategoryData.Create();
+
+        await SeedAsync(category);
+        await SeedAsync(
+            ProductData.CreateProductWithPrices(category.Id, 100m, 30m, "A"),
+            ProductData.CreateProductWithPrices(category.Id, 200m, 10m, "B"),
+            ProductData.CreateProductWithPrices(category.Id, 300m, 20m, "C"),
+            ProductData.CreateProductWithPrices(category.Id, 1000m, 25m, "D"),
+            ProductData.CreateProductWithPrices(category.Id, 150m, 500m, "E"));
+
+        using HttpClient client = _factory.CreateClient();
+
+        // Act
+        PagedResponse<ProductResponse> result = await SearchAsync(client, $"{SearchUrl}&market={market}&minPrice={minPrice}&maxPrice={maxPrice}&sortColumn=PriceAmount&sortOrder={sortOrder}");
+
+        // Assert
+        Assert.Equal(expectedNames, result.Items.Select(p => p.Name));
+        Assert.Equal(expectedNames.Length, result.TotalCount);
+    }
+
+    [Fact]
+    public async Task SearchProduct_ShouldNotServeAnotherMarketsCachedResult_WhenOnlyTheMarketDiffers()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        Category category = CategoryData.Create();
+
+        await SeedAsync(category);
+        await SeedAsync(
+            ProductData.CreateProductWithPrices(category.Id, 500m, null, "Cable"),
+            ProductData.CreateProductWithPrices(category.Id, null, 20m, "Keyboard"));
+
+        using HttpClient client = _factory.CreateClient();
+
+        // Act
+        PagedResponse<ProductResponse> bangladesh = await SearchAsync(client, $"{SearchUrl}&market=Bangladesh");
+        PagedResponse<ProductResponse> international = await SearchAsync(client, $"{SearchUrl}&market=International");
+        PagedResponse<ProductResponse> noMarket = await SearchAsync(client);
+
+        // Assert
+        Assert.Equal(["Cable"], bangladesh.Items.Select(p => p.Name));
+        Assert.Equal(["Keyboard"], international.Items.Select(p => p.Name));
+        Assert.Equal(2, noMarket.TotalCount);
     }
 
     [Theory]

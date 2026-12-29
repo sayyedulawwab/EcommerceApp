@@ -44,6 +44,21 @@ internal static class ProductData
             DateTime.UtcNow).Value;
     }
 
+    public static Product CreateProductWithPrices(
+        CategoryId categoryId,
+        decimal? priceBdt,
+        decimal? priceUsd,
+        string name)
+    {
+        return Product.Create(
+            ProductName.Create(name).Value,
+            ProductDescription.Create("RGB Mechanical Keyboard").Value,
+            ProductPrices.Create(priceBdt, priceUsd).Value,
+            10,
+            categoryId,
+            DateTime.UtcNow).Value;
+    }
+
     // The three methods below write rows this release never writes itself, so only SQL can make them.
 
     // A product the previous release added: the old columns are filled, the new ones are not.

@@ -1,3 +1,4 @@
+using Ecommerce.Domain.Shared;
 using FluentValidation;
 
 namespace Ecommerce.Application.Products.SearchProduct;
@@ -24,5 +25,17 @@ public class SearchProductQueryValidator : AbstractValidator<SearchProductQuery>
             .Must(keyword => keyword!.Trim().Length >= MinKeywordLength)
             .When(q => !string.IsNullOrWhiteSpace(q.Keyword))
             .WithMessage($"Keyword must be at least {MinKeywordLength} characters");
+        RuleFor(q => q.Market)
+            .Must(name => Market.FromName(name).IsSuccess)
+            .When(q => q.Market is not null)
+            .WithMessage("Market must be one of: " + string.Join(", ", Market.All.Select(market => market.Name)));
+
+        // A price only means something in a market, so without one the list can't be filtered or sorted by price.
+        When(q => q.Market is null, () =>
+        {
+            RuleFor(q => q.MinPrice).Null().WithMessage("Choose a market to filter by price");
+            RuleFor(q => q.MaxPrice).Null().WithMessage("Choose a market to filter by price");
+            RuleFor(q => q.SortColumn).NotEqual("PriceAmount").WithMessage("Choose a market to sort by price");
+        });
     }
 }

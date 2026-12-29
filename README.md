@@ -146,7 +146,9 @@ The tokens are in `HttpOnly` cookies that page scripts can't read, so this is ho
 | PUT    | `/api/v1/products/{id}` 🛡️ | Edit a product                                                |
 | DELETE | `/api/v1/products/{id}` 🛡️ | Delete a product (409 if it has been ordered)                 |
 
-Search query parameters: `page`, `pageSize`, `categoryId`, `minPrice`, `maxPrice`, `keyword` (case-insensitive name match), `sortColumn` (`Name`, `PriceAmount`, `CreatedOnUtc`) and `sortOrder` (`asc`, `desc`).
+Search query parameters: `page`, `pageSize`, `categoryId`, `minPrice`, `maxPrice`, `keyword` (case-insensitive name match), `sortColumn` (`Name`, `PriceAmount`, `CreatedOnUtc`), `sortOrder` (`asc`, `desc`) and `market` (`Bangladesh` or `International`, matched exactly).
+
+With `market`, the list holds only products with a price in that market (BDT for `Bangladesh`, USD for `International`), and `minPrice`, `maxPrice` and the `PriceAmount` sort use that price. Without it, every product is listed, and `minPrice`, `maxPrice` or `sortColumn=PriceAmount` is a 400. Each product comes with both prices either way.
 
 ```json
 POST /api/v1/products
@@ -160,7 +162,7 @@ POST /api/v1/products
 }
 ```
 
-A product has a price in Bangladeshi taka (`priceBdt`), in US dollars (`priceUsd`), or both. Adding and editing need both fields in the body, and `null` means no price in that currency. At least one must be set, greater than 0, with at most 2 decimal places. `minPrice`, `maxPrice` and the `PriceAmount` sort don't pick a market yet: they use the BDT price, or the USD price of a product without one.
+A product has a price in Bangladeshi taka (`priceBdt`), in US dollars (`priceUsd`), or both. Adding and editing need both fields in the body, and `null` means no price in that currency. At least one must be set, greater than 0, with at most 2 decimal places.
 
 ### Categories
 

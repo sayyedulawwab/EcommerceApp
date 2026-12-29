@@ -62,7 +62,7 @@ Each module uses the same name in every layer (plural folders in Domain, Applica
 | `Coupons`    | `Coupon`              | Add, Edit, Delete, GetCoupons (admins only)               |
 | `Reviews`    | `Review`              | AddReview                                                |
 | `Users`      | `User`, `RefreshToken` | Register (command), Login (command → access + refresh token), Refresh, Logout (exposed via `AuthController`), GetCurrentUser (`UsersController`) |
-| `Shared`     | `Money`, `Currency`   | Value objects reused across aggregates                   |
+| `Shared`     | `Money`, `Currency`, `Market` | Value objects reused across aggregates           |
 
 ## Naming Conventions
 
