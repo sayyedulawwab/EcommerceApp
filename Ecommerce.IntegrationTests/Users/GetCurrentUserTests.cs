@@ -70,12 +70,13 @@ public sealed class GetCurrentUserTests
         // Arrange
         await _factory.ResetDatabaseAsync();
 
-        await AddUserAsync(isAdminAtLogin);
+        User signedInUser = await AddUserAsync(isAdminAtLogin);
         using HttpClient client = _factory.CreateClientWithCookies(accessToken: await LoginAsync());
 
         // The token still carries the role from login.
         await _factory.ExecuteScopeAsync(sp =>
             sp.GetRequiredService<ApplicationDbContext>().Set<User>()
+                .Where(user => user.Id == signedInUser.Id)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(user => user.IsAdmin, isAdminNow)));
 
         // Act
@@ -147,11 +148,13 @@ public sealed class GetCurrentUserTests
         // Arrange
         await _factory.ResetDatabaseAsync();
 
-        await AddUserAsync(isAdmin: false);
+        User signedInUser = await AddUserAsync(isAdmin: false);
         using HttpClient client = _factory.CreateClientWithCookies(accessToken: await LoginAsync());
 
         await _factory.ExecuteScopeAsync(sp =>
-            sp.GetRequiredService<ApplicationDbContext>().Set<User>().ExecuteDeleteAsync());
+            sp.GetRequiredService<ApplicationDbContext>().Set<User>()
+                .Where(user => user.Id == signedInUser.Id)
+                .ExecuteDeleteAsync());
 
         // Act
         HttpResponseMessage response = await client.GetAsync(Url, TestContext.Current.CancellationToken);
@@ -200,6 +203,7 @@ public sealed class GetCurrentUserTests
         return SetCookies.GetValue(response, AuthCookieNames.AccessToken);
     }
 
+    // Another user is saved first, so a query that ignores the signed-in user's id returns the wrong one.
     private Task<User> AddUserAsync(bool isAdmin)
     {
         return _factory.ExecuteScopeAsync(async sp =>
@@ -208,6 +212,9 @@ public sealed class GetCurrentUserTests
             User user = UserData.Create(Email, authService.HashPassword(Password), isAdmin);
 
             ApplicationDbContext db = sp.GetRequiredService<ApplicationDbContext>();
+            db.Add(UserData.Create("other@example.com", isAdmin: !isAdmin));
+            await db.SaveChangesAsync();
+
             db.Add(user);
             await db.SaveChangesAsync();
 

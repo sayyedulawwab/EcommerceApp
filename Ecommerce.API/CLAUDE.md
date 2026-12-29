@@ -18,7 +18,7 @@ DependencyInjection.cs      AddPresentation()
 Program.cs                  Host, logging, OpenTelemetry, versioning, pipeline
 ```
 
-Resources: `auth`, `users`, `categories`, `products`, `orders`, `reviews`.
+Resources: `auth`, `users`, `categories`, `products`, `orders`, `coupons`, `reviews`.
 
 ---
 
