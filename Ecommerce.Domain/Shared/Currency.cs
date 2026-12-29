@@ -23,8 +23,6 @@ public record Currency
         Bdt
     ];
 
-    public static bool IsSupported(string? code) => All.Any(c => c.Code == code);
-
     public static Result<Currency> FromCode(string? code)
     {
         Currency? currency = All.FirstOrDefault(c => c.Code == code);

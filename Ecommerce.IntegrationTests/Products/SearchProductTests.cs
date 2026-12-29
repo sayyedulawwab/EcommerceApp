@@ -266,6 +266,14 @@ public sealed class SearchProductTests
         // Assert
         Assert.Equal([first, second], result.Items.Select(p => p.Name));
         Assert.Equal(2, result.TotalCount);
+
+        ProductResponse cable = Assert.Single(result.Items, p => p.Name == "Cable");
+        Assert.Null(cable.PriceBdt);
+        Assert.Equal(20m, cable.PriceUsd);
+
+        ProductResponse mouse = Assert.Single(result.Items, p => p.Name == "Mouse");
+        Assert.Equal(500m, mouse.PriceBdt);
+        Assert.Null(mouse.PriceUsd);
     }
 
     [Theory]
