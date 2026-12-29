@@ -33,7 +33,7 @@ internal sealed class SearchProductQueryHandler(
         // Raise the version in the key whenever the cached shape changes: during a deploy the old and the new
         // release share Redis, and neither can read the other's entries.
         ProductSearchResult result = await cache.GetOrCreateAsync<ProductSearchResult>(
-            string.Create(CultureInfo.InvariantCulture, $"products:v2:{page}:{pageSize}:{sortColumn}:{sortOrder}:{request.CategoryId}:{request.MinPrice}:{request.MaxPrice}"),
+            string.Create(CultureInfo.InvariantCulture, $"products:v2:{request.Market}:{page}:{pageSize}:{sortColumn}:{sortOrder}:{request.CategoryId}:{request.MinPrice}:{request.MaxPrice}"),
             async token => await productQueryRepository.SearchAsync(request, page, pageSize, token),
             tags: [ProductCache.Tag],
             cancellationToken: cancellationToken);

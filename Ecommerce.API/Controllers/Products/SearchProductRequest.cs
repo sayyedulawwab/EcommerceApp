@@ -11,4 +11,5 @@ public record SearchProductRequest
     public int? PageSize { get; init; }
     public string? SortColumn { get; init; }
     public string? SortOrder { get; init; }
+    public string? Market { get; init; }
 }

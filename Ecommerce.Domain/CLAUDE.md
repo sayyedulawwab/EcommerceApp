@@ -7,7 +7,7 @@ Pure domain model with **no project or package dependencies** (BCL only, e.g. `S
 ```
 Abstractions/   Entity<TId>, AggregateRoot<TId>, IHasDomainEvents, IDomainEvent, IDomainEventHandler<T>,
                 Result, Result<T>, Error, ValidationError
-Shared/         Money, Currency (cross-aggregate value objects)
+Shared/         Money, Currency, Market (cross-aggregate value objects)
 {Module}/       {Entity}.cs, {Entity}Id.cs, one file per value object, {Entity}Errors.cs,
                 Events/{Entity}CreatedDomainEvent.cs
 ```
@@ -122,7 +122,7 @@ All value objects are **records**. Each lives in its own file in the module fold
 | Kind              | Shape                                                                                         | Examples                                    |
 | ----------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------- |
 | Validated         | private constructor, `public static Result<T> Create(...)`, `public static readonly Error Invalid` on the type, `MaxLength` const for strings | `ProductName`, `ProductDescription`, `CategoryName`, `CategoryCode`, `FirstName`, `LastName`, `Email` (trimmed and stored lowercase, so the unique index catches case-only duplicates), `Comment`, `Rating` (1–5) |
-| Smart enum        | private constructor, `static readonly` instances, `All`, `Result<Currency> FromCode(code)` | `Currency` (`Usd`, `Bdt`)                   |
+| Smart enum        | private constructor, `static readonly` instances, `All`, a lookup that returns `Result<T>` (`FromCode(code)`, `FromName(name)`) | `Currency` (`Usd`, `Bdt`), `Market` (`Bangladesh` sells in BDT, `International` in USD) |
 | Composite         | positional record with behavior                                                               | `Money(decimal Amount, Currency Currency)`  |
 | Several values    | private constructor, `Result<T> Create(...)` that checks them together, errors in `{Entity}Errors` | `ProductPrices` (a BDT and a USD price, at least one set) |
 

@@ -4,12 +4,20 @@ using System.Text;
 using Dapper;
 using Ecommerce.Application.Products;
 using Ecommerce.Application.Products.SearchProduct;
+using Ecommerce.Domain.Shared;
 using Npgsql;
 
 namespace Ecommerce.Infrastructure.Repositories;
 
 internal sealed class ProductQueryRepository(NpgsqlDataSource dataSource) : IProductQueryRepository
 {
+    // Column names cannot be parameters, so a market's price column comes from this fixed list, never from the request.
+    private static readonly Dictionary<string, string> PriceColumns = new(StringComparer.Ordinal)
+    {
+        [Market.Bangladesh.Name] = "p.price_bdt",
+        [Market.International.Name] = "p.price_usd"
+    };
+
     public async Task<ProductSearchResult> SearchAsync(
         SearchProductQuery query,
         int page,
@@ -27,13 +35,22 @@ internal sealed class ProductQueryRepository(NpgsqlDataSource dataSource) : IPro
         {
             conditions.Add("p.category_id = @CategoryId");
         }
-        if (query.MinPrice.HasValue)
+        // Null without a market: then every product is listed, and the validator refuses a price filter or sort.
+        string? priceColumn = query.Market is null ? null : PriceColumns[query.Market];
+
+        if (priceColumn is not null)
         {
-            conditions.Add("p.price_amount >= @MinPrice");
-        }
-        if (query.MaxPrice.HasValue)
-        {
-            conditions.Add("p.price_amount <= @MaxPrice");
+            // A product isn't sold in a market it has no price for.
+            conditions.Add($"{priceColumn} IS NOT NULL");
+
+            if (query.MinPrice.HasValue)
+            {
+                conditions.Add($"{priceColumn} >= @MinPrice");
+            }
+            if (query.MaxPrice.HasValue)
+            {
+                conditions.Add($"{priceColumn} <= @MaxPrice");
+            }
         }
         // Whitespace counts as no keyword, as in the handler, so it can't be cached under the no-keyword key with a filter applied.
         if (!string.IsNullOrWhiteSpace(query.Keyword))
@@ -67,9 +84,8 @@ internal sealed class ProductQueryRepository(NpgsqlDataSource dataSource) : IPro
 
         sqlBuilder.Append(where);
 
-        // Until the search knows the market, a price is the old single column, which the response no longer selects.
-        // The price filter above uses it too.
-        string orderColumn = sortColumn == "PriceAmount" ? "p.price_amount" : sortColumn;
+        // "PriceAmount" is the name clients send; the column is the market's price, as in the price filter above.
+        string orderColumn = sortColumn == "PriceAmount" && priceColumn is not null ? priceColumn : sortColumn;
 
         // The ID is the last sort key, so rows with equal values keep one order and a page never repeats or skips a row.
         sqlBuilder.AppendFormat(CultureInfo.InvariantCulture, " ORDER BY {0} {1}, p.id", orderColumn, sortOrder);

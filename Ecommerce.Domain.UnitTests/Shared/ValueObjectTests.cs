@@ -115,6 +115,39 @@ public class ValueObjectTests
     }
 
     [Fact]
+    public void MarketFromName_Should_ReturnMarket_WhenNameIsSupported()
+    {
+        Result<Market> result = Market.FromName("Bangladesh");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(Market.Bangladesh, result.Value);
+        Assert.Equal(Currency.Bdt, result.Value.Currency);
+    }
+
+    [Fact]
+    public void MarketFromName_Should_ReturnTheUsdMarket_WhenNameIsInternational()
+    {
+        Result<Market> result = Market.FromName("International");
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(Market.International, result.Value);
+        Assert.Equal(Currency.Usd, result.Value.Currency);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("bangladesh")]
+    [InlineData("Europe")]
+    public void MarketFromName_Should_ReturnUnsupported_WhenNameIsUnknown(string? name)
+    {
+        Result<Market> result = Market.FromName(name);
+
+        Assert.True(result.IsFailure);
+        Assert.Equal(Market.Unsupported, result.Error);
+    }
+
+    [Fact]
     public void MoneyAdd_Should_ReturnSum_WhenCurrenciesMatch()
     {
         Result<Money> result = new Money(10m, Currency.Usd).Add(new Money(5m, Currency.Usd));
