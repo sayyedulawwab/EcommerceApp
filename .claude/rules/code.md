@@ -115,7 +115,7 @@ Defined in `Ecommerce.Domain/Abstractions/`:
 - `Result<T>` has an **implicit conversion from `T`**, so handlers `return category.Id.Value;` and `return categoryResponse;`.
 - Failures: `return Result.Failure<Guid>(CategoryErrors.NotFound);`
 - `Error(string Name, string Description, HttpStatusCode Code)` is a record. `Code` is `System.Net.HttpStatusCode`; there is no custom status enum. Use the `Error.BadRequest/Unauthorized/NotFound/Conflict/InternalServerError(name, description)` factories, or (preferred) a `static readonly Error` on `{Entity}Errors`.
-- Status codes in use: `BadRequest` (400), `Unauthorized` (401), `NotFound` (404), `Conflict` (409), `InternalServerError` (500).
+- Status codes in use: `BadRequest` (400), `Unauthorized` (401), `Forbidden` (403), `NotFound` (404), `Conflict` (409), `TooManyRequests` (429), `InternalServerError` (500). `RequestEntityTooLarge` (413) and `ServiceUnavailable` (503) are mapped too.
 - `ValidationError : Error` (400) carries `Error[] Errors`, one per failed property.
 
 Rules:

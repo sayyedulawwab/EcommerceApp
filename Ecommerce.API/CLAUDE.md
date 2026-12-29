@@ -71,7 +71,7 @@ Rules:
 **Every new action declares its success and error types, on the method.** The document is generated while the API runs, at `/openapi/v1.json` in Development; no copy is committed. Swagger UI (`/swagger`) and Scalar (`/scalar`) render it, and clients can generate their types from it.
 
 - Success: `[ProducesResponseType(typeof(T), StatusCodes.Status200OK, "application/json")]` with the status the action really returns, or `[ProducesResponseType(StatusCodes.Status204NoContent)]`.
-- Errors: one `[ProducesResponseType(typeof(ApiProblemDetails), <status>, "application/problem+json")]` for each status the action can return. 400: it has a validator or binds a body, query or route value. 401: it needs a signed-in user or checks a credential. 403: it needs a role, or it isn't a GET (the CSRF header). 404 and 409: its handler or domain can fail that way, or it can lose a concurrent write. 429: rate limited. 500 is not declared.
+- Errors: one `[ProducesResponseType(typeof(ApiProblemDetails), <status>, "application/problem+json")]` for each status the action can return. 400: it has a validator or binds a body, query or route value. 401: it needs a signed-in user or checks a credential. 403: it needs a role, or it isn't a GET (the CSRF header). 404 and 409: its handler or domain can fail that way, or it can lose a concurrent write. 429: rate limited. 415 and 500 are not declared.
 - `RequiredPropertiesTransformer` marks every property that can't be null in C# as required, so a response property's nullability is part of the contract: make it nullable only when the API really sends null.
 
 ### Success responses
