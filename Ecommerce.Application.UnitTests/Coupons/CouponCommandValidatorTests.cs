@@ -61,8 +61,8 @@ public class CouponCommandValidatorTests
     {
         DateTime expiresOnUtc = StartsOnUtc.AddDays(daysAfterStart);
 
-        ValidationAssert.HasSingleError(AddValidator.Validate(ValidAddCommand with { ExpiresOnUtc = expiresOnUtc }), nameof(AddCouponCommand.ExpiresOnUtc));
-        ValidationAssert.HasSingleError(EditValidator.Validate(ValidEditCommand with { ExpiresOnUtc = expiresOnUtc }), nameof(EditCouponCommand.ExpiresOnUtc));
+        ValidationAssert.HasSingleError(AddValidator.Validate(ValidAddCommand with { ExpiresOnUtc = expiresOnUtc }), "ExpiresOn");
+        ValidationAssert.HasSingleError(EditValidator.Validate(ValidEditCommand with { ExpiresOnUtc = expiresOnUtc }), "ExpiresOn");
     }
 
     [Fact]

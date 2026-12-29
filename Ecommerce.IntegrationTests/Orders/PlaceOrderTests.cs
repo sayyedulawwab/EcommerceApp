@@ -1,6 +1,7 @@
 ﻿using System.Net;
 using System.Net.Http.Json;
 using Ecommerce.API.Controllers.Orders;
+using Ecommerce.API.Infrastructure;
 using Ecommerce.Domain.Categories;
 using Ecommerce.Domain.Coupons;
 using Ecommerce.Domain.Orders;
@@ -286,6 +287,12 @@ public sealed class PlaceOrderTests
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        ApiProblemDetails? problem = await response.Content.ReadFromJsonAsync<ApiProblemDetails>(cancellationToken: TestContext.Current.CancellationToken);
+
+        // The same name as when the quantity isn't a number (InvalidRequestTests).
+        Assert.NotNull(problem?.Errors);
+        Assert.Equal(["OrderItems[0].Quantity"], problem.Errors.Select(error => error.Code));
     }
 
     [Fact]

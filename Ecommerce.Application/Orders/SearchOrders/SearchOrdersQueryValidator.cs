@@ -18,7 +18,10 @@ public class SearchOrdersQueryValidator : AbstractValidator<SearchOrdersQuery>
             .Must(status => Enum.TryParse(status, ignoreCase: true, out OrderStatus parsed) && Enum.IsDefined(parsed))
             .When(q => q.Status is not null)
             .WithMessage("Status must be one of: " + string.Join(", ", Enum.GetNames<OrderStatus>()));
-        RuleFor(q => q.ToUtc).GreaterThanOrEqualTo(q => q.FromUtc).When(q => q.FromUtc is not null && q.ToUtc is not null);
+        RuleFor(q => q.ToUtc)
+            .GreaterThanOrEqualTo(q => q.FromUtc)
+            .When(q => q.FromUtc is not null && q.ToUtc is not null)
+            .OverridePropertyName("To");
         RuleFor(q => q.SortColumn)
             .Must(column => SortColumns.Contains(column, StringComparer.OrdinalIgnoreCase))
             .When(q => q.SortColumn is not null)
