@@ -23,4 +23,9 @@ public static class UserErrors
         "User.InvalidRefreshToken",
         "The refresh token is invalid, expired or already used",
         HttpStatusCode.Unauthorized);
+
+    public static readonly Error NoLongerExists = new(
+        "User.NoLongerExists",
+        "The signed-in user no longer exists",
+        HttpStatusCode.Unauthorized);
 }
