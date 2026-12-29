@@ -30,9 +30,9 @@ public sealed class OrderItem : Entity<OrderItemId>
     public DateTime CreatedOnUtc { get; private set; }
 
 
-    public static OrderItem Create(OrderId orderId, Product product, int quantity, DateTime createdOnUtc)
+    public static OrderItem Create(OrderId orderId, Product product, Money unitPrice, int quantity, DateTime createdOnUtc)
     {
-        var orderItem = new OrderItem(OrderItemId.New(), orderId, product.Id, product.Price, quantity, createdOnUtc)
+        var orderItem = new OrderItem(OrderItemId.New(), orderId, product.Id, unitPrice, quantity, createdOnUtc)
         {
             Product = product
         };

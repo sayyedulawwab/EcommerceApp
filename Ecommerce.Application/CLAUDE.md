@@ -59,7 +59,7 @@ Controllers inject the closed handler interface directly (`ICommandHandler<AddPr
 **Positional records**, one per file, carrying **primitives only** (`Guid`, `string`, `decimal`, `int`, nullable for optional filters). Never use domain types.
 
 ```csharp
-public record AddProductCommand(string Name, string Description, string PriceCurrency, decimal PriceAmount, int Quantity, Guid CategoryId) : ICommand<Guid>;
+public record AddProductCommand(string Name, string Description, decimal? PriceBdt, decimal? PriceUsd, int Quantity, Guid CategoryId) : ICommand<Guid>;
 public record EditCategoryCommand(Guid Id, string Name, string Code) : ICommand<Guid>;
 public record DeleteCategoryCommand(Guid Id) : ICommand<Guid>;
 
@@ -117,11 +117,11 @@ Rules:
 - **Ordering:**
   1. Load each referenced entity. If one is missing, `return Result.Failure<T>({Entity}Errors.NotFound);`.
   2. Run business checks such as duplicates. Failures return `{Entity}Errors.X` (e.g. `UserErrors.AlreadyExists` when `dbContext.Users.AnyAsync(...)` finds the email).
-  3. Build value objects from primitives with their `Create` (`ProductName.Create(request.Name)`, `Currency.FromCode(request.PriceCurrency)`, `Rating.Create(...)`). Build them before step 1 or 2 when a query needs them (`RegisterUserCommandHandler` checks for the email). If any fails, return `ValidationError.Collect(name, description, currency)` (400 with every failed value):
+  3. Build value objects from primitives with their `Create` (`ProductName.Create(request.Name)`, `ProductPrices.Create(request.PriceBdt, request.PriceUsd)`, `Rating.Create(...)`). Build them before step 1 or 2 when a query needs them (`RegisterUserCommandHandler` checks for the email). If any fails, return `ValidationError.Collect(name, description, prices)` (400 with every failed value):
      ```csharp
-     if (name.IsFailure || description.IsFailure || currency.IsFailure)
+     if (name.IsFailure || description.IsFailure || prices.IsFailure)
      {
-         return Result.Failure<Guid>(ValidationError.Collect(name, description, currency));
+         return Result.Failure<Guid>(ValidationError.Collect(name, description, prices));
      }
      ```
   4. Change state **only through the domain**: `X.Create(...)`, `X.Update(x, ...)`, `order.AddOrderItem(...)`. Never set entity properties from a handler. Domain methods that return `Result` are propagated the same way:
@@ -151,7 +151,7 @@ public class AddProductCommandValidator : AbstractValidator<AddProductCommand>
     public AddProductCommandValidator()
     {
         RuleFor(c => c.Name).NotEmpty();
-        RuleFor(c => c.PriceAmount).NotEmpty();
+        RuleFor(c => c.Quantity).GreaterThanOrEqualTo(0);
         RuleFor(c => c.CategoryId).NotEmpty();
     }
 }
@@ -162,7 +162,7 @@ public class AddProductCommandValidator : AbstractValidator<AddProductCommand>
 - Messages use FluentValidation defaults, or inline `.WithMessage("Please provide a comment.")` when a friendlier message helps. There is no message catalog.
 - Validators check **shape** (required, ranges, lengths). Rules that need the database (existence, uniqueness) go in the handler and return a domain error.
 - **Every command has a validator, and a query that takes user input gets one too** (`SearchProductQueryValidator`: sort column whitelist, page size at most 100).
-- **Every command has a validator.** String fields get `.MaximumLength(...)` matching their column (names/codes/emails 200, descriptions 2000), currency codes get `.Must(Currency.IsSupported)`, money amounts get `.GreaterThan(0)`, and stock quantities get `.GreaterThanOrEqualTo(0)`. The value objects check the same rules again, so the validator is for early, per-field feedback, not the only guard.
+- **Every command has a validator.** String fields get `.MaximumLength(...)` matching their column (names/codes/emails 200, descriptions 2000), prices get `.GreaterThan(0)` and `.PrecisionScale(...)` matching `decimal(18, 2)`, and stock quantities get `.GreaterThanOrEqualTo(0)`. The value objects check the same rules again, so the validator is for early, per-field feedback, not the only guard.
 - Collections: `RuleFor(c => c.Items).NotEmpty();` plus `RuleForEach(c => c.Items).NotNull().ChildRules(item => { item.RuleFor(i => i.Quantity).GreaterThan(0); });` (see `PlaceOrderCommandValidator`). `NotNull()` is needed: the JSON reader accepts `null` as a list item, and `ChildRules` skips it.
 - On failure the decorator returns `ValidationError` (400). Its `Errors` contains `Error.BadRequest(PropertyName, ErrorMessage)` per failure, and the handler is never called.
 
@@ -209,8 +209,8 @@ public sealed class ProductResponse
 {
     public Guid Id { get; init; }
     public string Name { get; init; }
-    public decimal PriceAmount { get; init; }
-    public string PriceCurrency { get; init; }
+    public decimal? PriceBdt { get; init; }
+    public decimal? PriceUsd { get; init; }
     public DateTime CreatedOnUtc { get; init; }
     public DateTime? UpdatedOnUtc { get; init; }
     public List<ReviewResponse> Reviews { get; init; } = [];
@@ -218,7 +218,7 @@ public sealed class ProductResponse
 ```
 
 - `public sealed class` with `{ get; init; }` properties. The one exception is the tiny `sealed record AccessTokenResponse(string AccessToken)`.
-- **Flatten value objects to primitives**: IDs as `Guid` (`x.Id.Value`), wrapped strings via `.Value`, `Money` as `{Prop}Amount` + `{Prop}Currency` (`Price.Currency.Code`), enums via `.ToString()`.
+- **Flatten value objects to primitives**: IDs as `Guid` (`x.Id.Value`), wrapped strings via `.Value`, `Money` as `{Prop}Amount` + `{Prop}Currency` (`UnitPrice.Currency.Code`), `ProductPrices` as `PriceBdt` + `PriceUsd` (both `null` when the product has no price), enums via `.ToString()`.
 - Child collections are nested response lists initialized to `[]`.
 - **Map inline in the handler** with object initializers and LINQ `Select`. Never return domain entities, and don't add mapper classes or AutoMapper.
 
@@ -249,7 +249,7 @@ Rules:
 ## Caching
 
 - Handlers inject **`HybridCache`** (from `Microsoft.Extensions.Caching.Abstractions`) directly. It is already an abstraction with a replaceable implementation, like `ILogger<T>`, so there is no wrapper port. Infrastructure registers the implementation (see its guide).
-- **Cached queries** build the key inline in the `GetOrCreateAsync` call from the normalized values the query uses (`$"products:{page}:{pageSize}:{sortColumn}:{sortOrder}:{categoryId}:{minPrice}:{maxPrice}"`, invariant culture), never from raw request text, so two requests for the same page share an entry and random input can't flood the cache. Free text is the unbounded part of a key: `SearchProduct` skips the cache when a keyword is present. They call `cache.GetOrCreateAsync(key, factory, tags: [ProductCache.Tag], cancellationToken: ...)`; the factory runs the query on a miss. Cached types must round-trip through `System.Text.Json` (public `init`/`set` properties).
+- **Cached queries** build the key inline in the `GetOrCreateAsync` call from the normalized values the query uses (`$"products:v2:{page}:{pageSize}:{sortColumn}:{sortOrder}:{categoryId}:{minPrice}:{maxPrice}"`, invariant culture; raise the version whenever the cached shape changes, because two releases share Redis during a deploy), never from raw request text, so two requests for the same page share an entry and random input can't flood the cache. Free text is the unbounded part of a key: `SearchProduct` skips the cache when a keyword is present. They call `cache.GetOrCreateAsync(key, factory, tags: [ProductCache.Tag], cancellationToken: ...)`; the factory runs the query on a miss. Cached types must round-trip through `System.Text.Json` (public `init`/`set` properties).
 - **Writes that affect cached data** call `await ProductCache.ClearAsync(cache, logger, cancellationToken);` **after** `SaveChangesAsync` (Add/Edit/Delete product, PlaceOrder, CancelOrder). It calls `RemoveByTagAsync` and, if that throws, logs a warning instead of failing: the data is already saved, so the request succeeds and stale entries expire on their own. Give a new module its own tag constant.
 - `HybridCache` has no cross-instance invalidation for the in-memory layer (see the root guide's Known Quirks).
 

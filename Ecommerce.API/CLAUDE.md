@@ -118,10 +118,11 @@ Every failure is an RFC 9457 problem (`application/problem+json`) of type `ApiPr
   public record AddProductRequest
   {
       [JsonRequired] public string Name { get; init; }
-      [JsonRequired] public decimal PriceAmount { get; init; }
+      [JsonRequired] public decimal? PriceBdt { get; init; }
       [JsonRequired] public Guid CategoryId { get; init; }
   }
   ```
+  On a nullable property `[JsonRequired]` means the field must be sent, though it may be `null` (the two product prices).
 - Search/filter requests bind with `[FromQuery]` and use nullable properties for optional filters (`SearchProductRequest`).
 - Nested line items are a second record in the same file (`PlaceOrderProductRequest` inside `PlaceOrderRequest.cs`).
 - JSON numbers must be sent as numbers: `"quantity": "5"` is a 400. `NumberHandling = Strict` is set in both the MVC and the HTTP `JsonOptions` (`DependencyInjection.cs`), because controllers read one and the OpenAPI generator the other.

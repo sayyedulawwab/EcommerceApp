@@ -3,7 +3,6 @@ using Ecommerce.Application.Abstractions.Messaging;
 using Ecommerce.Domain.Abstractions;
 using Ecommerce.Domain.Categories;
 using Ecommerce.Domain.Products;
-using Ecommerce.Domain.Shared;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Logging;
@@ -25,17 +24,17 @@ internal sealed class AddProductCommandHandler(
 
         Result<ProductName> name = ProductName.Create(request.Name);
         Result<ProductDescription> description = ProductDescription.Create(request.Description);
-        Result<Currency> currency = Currency.FromCode(request.PriceCurrency);
+        Result<ProductPrices> prices = ProductPrices.Create(request.PriceBdt, request.PriceUsd);
 
-        if (name.IsFailure || description.IsFailure || currency.IsFailure)
+        if (name.IsFailure || description.IsFailure || prices.IsFailure)
         {
-            return Result.Failure<Guid>(ValidationError.Collect(name, description, currency));
+            return Result.Failure<Guid>(ValidationError.Collect(name, description, prices));
         }
 
         Result<Product> productResult = Product.Create(
             name.Value,
             description.Value,
-            new Money(request.PriceAmount, currency.Value),
+            prices.Value,
             request.Quantity,
             new CategoryId(request.CategoryId),
             timeProvider.GetUtcNow().UtcDateTime);

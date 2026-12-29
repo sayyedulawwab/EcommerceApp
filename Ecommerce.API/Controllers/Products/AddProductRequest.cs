@@ -6,8 +6,9 @@ public record AddProductRequest
 {
     [JsonRequired] public required string Name { get; init; }
     [JsonRequired] public required string Description { get; init; }
-    [JsonRequired] public required string PriceCurrency { get; init; }
-    [JsonRequired] public decimal PriceAmount { get; init; }
+    // Both prices must be sent, each may be null: a forgotten field would otherwise stop sales in a market.
+    [JsonRequired] public decimal? PriceBdt { get; init; }
+    [JsonRequired] public decimal? PriceUsd { get; init; }
     [JsonRequired] public int Quantity { get; init; }
     [JsonRequired] public Guid CategoryId { get; init; }
 }

@@ -1,7 +1,11 @@
-﻿using Ecommerce.API.Controllers.Products;
+﻿using System.Text.Json;
+using System.Text.Json.Nodes;
+using Ecommerce.API.Controllers.Products;
 using Ecommerce.Application.Abstractions.Auth;
+using Ecommerce.Application.Products;
 using Ecommerce.Domain.Categories;
 using Ecommerce.Domain.Products;
+using Ecommerce.Domain.Shared;
 using Ecommerce.Infrastructure;
 using Ecommerce.Infrastructure.Data;
 using Ecommerce.IntegrationTests.Helpers;
@@ -77,10 +81,132 @@ public sealed class AddProductTests
 
         Assert.Equal(request.Name, product.Name.Value);
         Assert.Equal(request.Description, product.Description.Value);
-        Assert.Equal(request.PriceAmount, product.Price.Amount);
-        Assert.Equal(request.PriceCurrency, product.Price.Currency.Code);
+        Assert.NotNull(product.Prices);
+        Assert.Equal(request.PriceBdt, product.Prices.Bdt);
+        Assert.Equal(request.PriceUsd, product.Prices.Usd);
+        // The old columns, for the previous release: the BDT price wins.
+        Assert.Equal(request.PriceBdt, product.PriceAmount);
+        Assert.Equal(Currency.Bdt, product.PriceCurrency);
         Assert.Equal(request.Quantity, product.Quantity);
         Assert.Equal(category.Id, product.CategoryId);
+    }
+
+    [Theory]
+    [InlineData(1500, null, 1500, "BDT")]
+    [InlineData(null, 20, 20, "USD")]
+    public async Task AddProduct_ShouldSaveTheOtherPriceAsNull_WhenOnlyOneIsSet(int? priceBdt, int? priceUsd, int oldAmount, string oldCurrency)
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        Category category = CategoryData.Create();
+
+        await _factory.ExecuteScopeAsync(async sp =>
+        {
+            ApplicationDbContext db = sp.GetRequiredService<ApplicationDbContext>();
+            db.Add(category);
+            await db.SaveChangesAsync();
+        });
+
+        AddProductRequest request = ProductData.Create(category.Id.Value) with { PriceBdt = priceBdt, PriceUsd = priceUsd };
+
+        using HttpClient adminClient = _factory.CreateAdminClient();
+
+        // Act
+        HttpResponseMessage response = await adminClient.PostAsJsonAsync("/api/v1/products", request, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        Product product = await _factory.ExecuteScopeAsync(sp =>
+            sp.GetRequiredService<ApplicationDbContext>().Set<Product>().AsNoTracking().SingleAsync());
+
+        Assert.NotNull(product.Prices);
+        Assert.Equal(priceBdt, product.Prices.Bdt);
+        Assert.Equal(priceUsd, product.Prices.Usd);
+        Assert.Equal(oldAmount, product.PriceAmount);
+        Assert.Equal(oldCurrency, product.PriceCurrency?.Code);
+
+        ProductResponse? saved = await adminClient.GetFromJsonAsync<ProductResponse>($"/api/v1/products/{product.Id.Value}", cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.NotNull(saved);
+        Assert.Equal(priceBdt, saved.PriceBdt);
+        Assert.Equal(priceUsd, saved.PriceUsd);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(0d, 20d)]
+    [InlineData(1500d, -1d)]
+    [InlineData(10.005d, null)]
+    [InlineData(null, 0.001d)]
+    public async Task AddProduct_ShouldReturnBadRequest_WhenThePricesAreInvalid(double? priceBdt, double? priceUsd)
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        Category category = CategoryData.Create();
+
+        await _factory.ExecuteScopeAsync(async sp =>
+        {
+            ApplicationDbContext db = sp.GetRequiredService<ApplicationDbContext>();
+            db.Add(category);
+            await db.SaveChangesAsync();
+        });
+
+        AddProductRequest request = ProductData.Create(category.Id.Value) with { PriceBdt = (decimal?)priceBdt, PriceUsd = (decimal?)priceUsd };
+
+        using HttpClient adminClient = _factory.CreateAdminClient();
+
+        // Act
+        HttpResponseMessage response = await adminClient.PostAsJsonAsync("/api/v1/products", request, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        ProblemDetails? problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.NotNull(problem);
+        Assert.Equal("Validation.General", problem.Extensions["code"]?.ToString());
+
+        bool anyProduct = await _factory.ExecuteScopeAsync(sp =>
+            sp.GetRequiredService<ApplicationDbContext>().Set<Product>().AnyAsync());
+
+        Assert.False(anyProduct);
+    }
+
+    [Theory]
+    [InlineData("priceBdt")]
+    [InlineData("priceUsd")]
+    public async Task AddProduct_ShouldReturnBadRequest_WhenAPriceFieldIsLeftOut(string field)
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        Category category = CategoryData.Create();
+
+        await _factory.ExecuteScopeAsync(async sp =>
+        {
+            ApplicationDbContext db = sp.GetRequiredService<ApplicationDbContext>();
+            db.Add(category);
+            await db.SaveChangesAsync();
+        });
+
+        JsonObject body = JsonSerializer.SerializeToNode(ProductData.Create(category.Id.Value), JsonSerializerOptions.Web)!.AsObject();
+        Assert.True(body.Remove(field));
+
+        using HttpClient adminClient = _factory.CreateAdminClient();
+
+        // Act
+        HttpResponseMessage response = await adminClient.PostAsJsonAsync("/api/v1/products", body, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        bool anyProduct = await _factory.ExecuteScopeAsync(sp =>
+            sp.GetRequiredService<ApplicationDbContext>().Set<Product>().AnyAsync());
+
+        Assert.False(anyProduct);
     }
 
     [Fact]

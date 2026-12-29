@@ -54,7 +54,13 @@ public sealed class Order : AggregateRoot<OrderId>
             return Result.Failure(OrderErrors.InvalidQuantity);
         }
 
-        var lineTotal = new Money(product.Price.Amount * quantity, product.Price.Currency);
+        if (product.Prices is null)
+        {
+            return Result.Failure(ProductErrors.NotPriced);
+        }
+
+        Money unitPrice = product.Prices.PreferredPrice();
+        var lineTotal = new Money(unitPrice.Amount * quantity, unitPrice.Currency);
 
         if (OrderItems.Count == 0)
         {
@@ -74,7 +80,7 @@ public sealed class Order : AggregateRoot<OrderId>
             TotalPrice = total.Value;
         }
 
-        _orderItems.Add(OrderItem.Create(Id, product, quantity, createdOnUtc));
+        _orderItems.Add(OrderItem.Create(Id, product, unitPrice, quantity, createdOnUtc));
 
         return Result.Success();
     }

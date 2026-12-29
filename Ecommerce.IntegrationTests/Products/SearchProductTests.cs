@@ -240,6 +240,70 @@ public sealed class SearchProductTests
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+    // Until the search takes a market, the price filter and sort read the old single price column:
+    // the BDT price, or USD when there is no BDT price.
+    [Theory]
+    [InlineData("asc", "Cable", "Mouse")]
+    [InlineData("desc", "Mouse", "Cable")]
+    public async Task SearchProduct_ShouldFilterAndSortByTheOldPriceColumn_WhenSearchingByPrice(string sortOrder, string first, string second)
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        Category category = CategoryData.Create();
+
+        await SeedAsync(category);
+        await SeedAsync(
+            ProductData.CreateProduct(category.Id, 20m, "USD", "Cable"),
+            ProductData.CreateProduct(category.Id, 500m, "BDT", "Mouse"),
+            ProductData.CreateProduct(category.Id, 5000m, "BDT", "Keyboard"));
+
+        using HttpClient client = _factory.CreateClient();
+
+        // Act
+        PagedResponse<ProductResponse> result = await SearchAsync(client, $"/api/v1/products?minPrice=10&maxPrice=1000&sortColumn=PriceAmount&sortOrder={sortOrder}");
+
+        // Assert
+        Assert.Equal([first, second], result.Items.Select(p => p.Name));
+        Assert.Equal(2, result.TotalCount);
+    }
+
+    [Theory]
+    [InlineData("new")]
+    [InlineData("old")]
+    [InlineData("oldAmount")]
+    public async Task SearchProduct_ShouldReturnTheProduct_WhenSomePriceColumnsAreNull(string nullColumns)
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        Category category = CategoryData.Create();
+        Product keyboard = ProductData.CreateProduct(category.Id, 100m);
+
+        await SeedAsync(category, keyboard);
+        await _factory.ExecuteScopeAsync(sp =>
+        {
+            ApplicationDbContext db = sp.GetRequiredService<ApplicationDbContext>();
+
+            return nullColumns switch
+            {
+                "new" => ProductData.ClearNewPricesAsync(db, keyboard.Id),
+                "old" => ProductData.ClearOldPricesAsync(db, keyboard.Id),
+                _ => ProductData.ClearOldAmountAsync(db, keyboard.Id)
+            };
+        });
+
+        using HttpClient client = _factory.CreateClient();
+
+        // Act
+        PagedResponse<ProductResponse> result = await SearchAsync(client);
+
+        // Assert
+        ProductResponse product = Assert.Single(result.Items);
+        Assert.Null(product.PriceBdt);
+        Assert.Equal(nullColumns == "new" ? null : 100m, product.PriceUsd);
+    }
+
     [Fact]
     public async Task SearchProduct_ShouldReturnProductsFromTheDatabase_WhenRedisIsDown()
     {

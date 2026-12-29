@@ -1,5 +1,4 @@
 ﻿using Ecommerce.Domain.Products;
-using Ecommerce.Domain.Shared;
 using FluentValidation;
 
 namespace Ecommerce.Application.Products.AddProduct;
@@ -9,8 +8,9 @@ public class AddProductCommandValidator : AbstractValidator<AddProductCommand>
     {
         RuleFor(c => c.Name).NotEmpty().MaximumLength(ProductName.MaxLength);
         RuleFor(c => c.Description).NotEmpty().MaximumLength(ProductDescription.MaxLength);
-        RuleFor(c => c.PriceCurrency).Must(Currency.IsSupported).WithMessage("The currency code is not supported.");
-        RuleFor(c => c.PriceAmount).GreaterThan(0);
+        RuleFor(c => c.PriceBdt).NotNull().When(c => c.PriceUsd is null).WithMessage("Set a BDT price, a USD price or both.");
+        RuleFor(c => c.PriceBdt).GreaterThan(0).PrecisionScale(ProductPrices.Precision, ProductPrices.Scale, true);
+        RuleFor(c => c.PriceUsd).GreaterThan(0).PrecisionScale(ProductPrices.Precision, ProductPrices.Scale, true);
         RuleFor(c => c.Quantity).GreaterThanOrEqualTo(0);
         RuleFor(c => c.CategoryId).NotEmpty();
 

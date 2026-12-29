@@ -1,5 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using Ecommerce.API.Controllers.Products;
 using Ecommerce.Domain.Categories;
 using Ecommerce.Domain.Products;
@@ -43,9 +45,160 @@ public sealed class EditProductTests
         Product saved = await FindAsync(keyboard.Id);
 
         Assert.Equal("Wireless Keyboard", saved.Name.Value);
-        Assert.Equal(120m, saved.Price.Amount);
+        Assert.NotNull(saved.Prices);
+        Assert.Equal(120m, saved.Prices.Usd);
         Assert.Equal(5, saved.Quantity);
         Assert.NotNull(saved.UpdatedOnUtc);
+    }
+
+    [Theory]
+    [InlineData(1500, 20, 1500, "BDT")]
+    [InlineData(1500, null, 1500, "BDT")]
+    [InlineData(null, 20, 20, "USD")]
+    public async Task EditProduct_ShouldSaveBothColumnSets_WhenThePricesChange(int? priceBdt, int? priceUsd, int oldAmount, string oldCurrency)
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        Category category = CategoryData.Create();
+        Product keyboard = ProductData.CreateProduct(category.Id, 100m);
+
+        await SeedAsync(category, keyboard);
+
+        using HttpClient adminClient = _factory.CreateAdminClient();
+
+        // Both prices first, so the second edit has to empty the column it sends as null.
+        await adminClient.PutAsJsonAsync($"/api/v1/products/{keyboard.Id.Value}", CreateRequest(category.Id.Value) with { PriceBdt = 9000m, PriceUsd = 90m }, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Act
+        HttpResponseMessage response = await adminClient.PutAsJsonAsync($"/api/v1/products/{keyboard.Id.Value}", CreateRequest(category.Id.Value) with { PriceBdt = priceBdt, PriceUsd = priceUsd }, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        Product saved = await FindAsync(keyboard.Id);
+
+        Assert.NotNull(saved.Prices);
+        Assert.Equal(priceBdt, saved.Prices.Bdt);
+        Assert.Equal(priceUsd, saved.Prices.Usd);
+        Assert.Equal(oldAmount, saved.PriceAmount);
+        Assert.Equal(oldCurrency, saved.PriceCurrency?.Code);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData(0d, 20d)]
+    [InlineData(1500d, -1d)]
+    [InlineData(10.005d, null)]
+    [InlineData(null, 0.001d)]
+    public async Task EditProduct_ShouldReturnBadRequestAndKeepThePrices_WhenThePricesAreInvalid(double? priceBdt, double? priceUsd)
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        Category category = CategoryData.Create();
+        Product keyboard = ProductData.CreateProduct(category.Id, 100m);
+
+        await SeedAsync(category, keyboard);
+
+        using HttpClient adminClient = _factory.CreateAdminClient();
+
+        // Act
+        HttpResponseMessage response = await adminClient.PutAsJsonAsync($"/api/v1/products/{keyboard.Id.Value}", CreateRequest(category.Id.Value) with { PriceBdt = (decimal?)priceBdt, PriceUsd = (decimal?)priceUsd }, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        Product saved = await FindAsync(keyboard.Id);
+
+        Assert.NotNull(saved.Prices);
+        Assert.Null(saved.Prices.Bdt);
+        Assert.Equal(100m, saved.Prices.Usd);
+        Assert.Equal(100m, saved.PriceAmount);
+    }
+
+    [Theory]
+    [InlineData("priceBdt")]
+    [InlineData("priceUsd")]
+    public async Task EditProduct_ShouldReturnBadRequestAndKeepThePrices_WhenAPriceFieldIsLeftOut(string field)
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        Category category = CategoryData.Create();
+        Product keyboard = ProductData.CreateProduct(category.Id, 100m);
+
+        await SeedAsync(category, keyboard);
+
+        JsonObject body = JsonSerializer.SerializeToNode(CreateRequest(category.Id.Value), JsonSerializerOptions.Web)!.AsObject();
+        Assert.True(body.Remove(field));
+
+        using HttpClient adminClient = _factory.CreateAdminClient();
+
+        // Act
+        HttpResponseMessage response = await adminClient.PutAsJsonAsync($"/api/v1/products/{keyboard.Id.Value}", body, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        Product saved = await FindAsync(keyboard.Id);
+
+        Assert.Equal("Mechanical Keyboard", saved.Name.Value);
+        Assert.Equal(100m, saved.Prices?.Usd);
+    }
+
+    [Fact]
+    public async Task EditProduct_ShouldSetThePrices_WhenTheProductHasNoneInTheNewColumns()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        Category category = CategoryData.Create();
+        Product keyboard = ProductData.CreateProduct(category.Id, 100m);
+
+        await SeedAsync(category, keyboard);
+        await _factory.ExecuteScopeAsync(sp =>
+            ProductData.ClearNewPricesAsync(sp.GetRequiredService<ApplicationDbContext>(), keyboard.Id));
+
+        using HttpClient adminClient = _factory.CreateAdminClient();
+
+        // Act
+        HttpResponseMessage response = await adminClient.PutAsJsonAsync($"/api/v1/products/{keyboard.Id.Value}", CreateRequest(category.Id.Value), cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        Product saved = await FindAsync(keyboard.Id);
+
+        Assert.Equal(120m, saved.Prices?.Usd);
+        Assert.Equal(120m, saved.PriceAmount);
+    }
+
+    [Fact]
+    public async Task EditProduct_ShouldFillTheOldColumnsAgain_WhenTheyAreNull()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        Category category = CategoryData.Create();
+        Product keyboard = ProductData.CreateProduct(category.Id, 100m);
+
+        await SeedAsync(category, keyboard);
+        await _factory.ExecuteScopeAsync(sp =>
+            ProductData.ClearOldPricesAsync(sp.GetRequiredService<ApplicationDbContext>(), keyboard.Id));
+
+        using HttpClient adminClient = _factory.CreateAdminClient();
+
+        // Act
+        HttpResponseMessage response = await adminClient.PutAsJsonAsync($"/api/v1/products/{keyboard.Id.Value}", CreateRequest(category.Id.Value), cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        Product saved = await FindAsync(keyboard.Id);
+
+        Assert.Equal(120m, saved.PriceAmount);
+        Assert.Equal("USD", saved.PriceCurrency?.Code);
     }
 
     [Fact]
@@ -62,7 +215,7 @@ public sealed class EditProductTests
         using HttpClient adminClient = _factory.CreateAdminClient();
 
         // Act
-        HttpResponseMessage response = await adminClient.PutAsJsonAsync($"/api/v1/products/{keyboard.Id.Value}", CreateRequest(category.Id.Value) with { PriceAmount = 0 }, cancellationToken: TestContext.Current.CancellationToken);
+        HttpResponseMessage response = await adminClient.PutAsJsonAsync($"/api/v1/products/{keyboard.Id.Value}", CreateRequest(category.Id.Value) with { PriceUsd = 0 }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -74,7 +227,7 @@ public sealed class EditProductTests
 
         Product saved = await FindAsync(keyboard.Id);
 
-        Assert.Equal(100m, saved.Price.Amount);
+        Assert.Equal(100m, saved.Prices?.Usd);
     }
 
     [Fact]
@@ -123,7 +276,7 @@ public sealed class EditProductTests
         Product saved = await FindAsync(keyboard.Id);
 
         Assert.Equal(category.Id, saved.CategoryId);
-        Assert.Equal(100m, saved.Price.Amount);
+        Assert.Equal(100m, saved.Prices?.Usd);
     }
 
     private static EditProductRequest CreateRequest(Guid categoryId)
@@ -132,8 +285,8 @@ public sealed class EditProductTests
         {
             Name = "Wireless Keyboard",
             Description = "Low-profile wireless keyboard",
-            PriceCurrency = "USD",
-            PriceAmount = 120m,
+            PriceBdt = null,
+            PriceUsd = 120m,
             Quantity = 5,
             CategoryId = categoryId
         };

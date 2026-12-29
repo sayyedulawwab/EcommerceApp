@@ -9,6 +9,7 @@ using Ecommerce.Domain.Users;
 using Ecommerce.Infrastructure;
 using Ecommerce.IntegrationTests.Helpers;
 using Ecommerce.IntegrationTests.Infrastructure;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -158,6 +159,80 @@ public sealed class PlaceOrderTests
 
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task PlaceOrder_ShouldReturnConflictAndKeepTheStock_WhenAProductHasNoPrice()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        User user = UserData.Create();
+        Category category = CategoryData.Create();
+        Product keyboard = ProductData.CreateProduct(category.Id, 100m);
+        Product unpriced = ProductData.CreateProduct(category.Id, 10m, name: "Cable");
+
+        await SeedAsync(user, category, keyboard, unpriced);
+        await _factory.ExecuteScopeAsync(sp =>
+            ProductData.ClearNewPricesAsync(sp.GetRequiredService<ApplicationDbContext>(), unpriced.Id));
+
+        var request = new PlaceOrderRequest(
+        [
+            new PlaceOrderProductRequest(keyboard.Id.Value, 2),
+            new PlaceOrderProductRequest(unpriced.Id.Value, 1)
+        ]);
+
+        using HttpClient client = _factory.CreateClientForUser(user.Id.Value);
+
+        // Act
+        HttpResponseMessage response = await client.PostAsJsonAsync("/api/v1/orders", request, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+
+        ProblemDetails? problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.NotNull(problem);
+        Assert.Equal("Product.NotPriced", problem.Extensions["code"]?.ToString());
+
+        (int orders, int[] stock) = await _factory.ExecuteScopeAsync(async sp =>
+        {
+            ApplicationDbContext db = sp.GetRequiredService<ApplicationDbContext>();
+
+            return (
+                await db.Set<Order>().CountAsync(),
+                await db.Set<Product>().Select(p => p.Quantity).ToArrayAsync());
+        });
+
+        Assert.Equal(0, orders);
+        Assert.Equal([10, 10], stock);
+    }
+
+    [Fact]
+    public async Task PlaceOrder_ShouldCreateTheOrder_WhenTheOldColumnsAreNull()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        User user = UserData.Create();
+        Category category = CategoryData.Create();
+        Product keyboard = ProductData.CreateProduct(category.Id, 100m);
+
+        await SeedAsync(user, category, keyboard);
+        await _factory.ExecuteScopeAsync(sp =>
+            ProductData.ClearOldPricesAsync(sp.GetRequiredService<ApplicationDbContext>(), keyboard.Id));
+
+        using HttpClient client = _factory.CreateClientForUser(user.Id.Value);
+
+        // Act
+        Guid orderId = await OrderData.PlaceAsync(client, keyboard, 2);
+
+        // Assert
+        Order order = await _factory.ExecuteScopeAsync(sp =>
+            sp.GetRequiredService<ApplicationDbContext>().Set<Order>().AsNoTracking().SingleAsync(o => o.Id == new OrderId(orderId)));
+
+        Assert.Equal(200m, order.TotalPrice.Amount);
+        Assert.Equal("USD", order.TotalPrice.Currency.Code);
     }
 
     [Fact]

@@ -227,6 +227,16 @@ namespace Ecommerce.Infrastructure.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("name");
 
+                    b.Property<decimal?>("PriceAmount")
+                        .HasColumnType("decimal(18, 2)")
+                        .HasColumnName("price_amount");
+
+                    b.Property<string>("PriceCurrency")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text")
+                        .HasDefaultValue("BDT")
+                        .HasColumnName("price_currency");
+
                     b.Property<int>("Quantity")
                         .HasColumnType("integer")
                         .HasColumnName("quantity");
@@ -506,22 +516,19 @@ namespace Ecommerce.Infrastructure.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_products_categories_category_id");
 
-                    b.OwnsOne("Ecommerce.Domain.Shared.Money", "Price", b1 =>
+                    b.OwnsOne("Ecommerce.Domain.Products.ProductPrices", "Prices", b1 =>
                         {
                             b1.Property<Guid>("ProductId")
                                 .HasColumnType("uuid")
                                 .HasColumnName("id");
 
-                            b1.Property<decimal>("Amount")
+                            b1.Property<decimal?>("Bdt")
                                 .HasColumnType("decimal(18, 2)")
-                                .HasColumnName("price_amount");
+                                .HasColumnName("price_bdt");
 
-                            b1.Property<string>("Currency")
-                                .IsRequired()
-                                .ValueGeneratedOnAdd()
-                                .HasColumnType("text")
-                                .HasDefaultValue("BDT")
-                                .HasColumnName("price_currency");
+                            b1.Property<decimal?>("Usd")
+                                .HasColumnType("decimal(18, 2)")
+                                .HasColumnName("price_usd");
 
                             b1.HasKey("ProductId");
 
@@ -532,8 +539,7 @@ namespace Ecommerce.Infrastructure.Migrations
                                 .HasConstraintName("fk_products_products_id");
                         });
 
-                    b.Navigation("Price")
-                        .IsRequired();
+                    b.Navigation("Prices");
                 });
 
             modelBuilder.Entity("Ecommerce.Domain.Reviews.Review", b =>

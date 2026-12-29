@@ -56,6 +56,19 @@ public class OrderTests
     }
 
     [Fact]
+    public void AddOrderItem_Should_UseTheBdtPrice_WhenTheProductHasBoth()
+    {
+        Order order = CreateOrder();
+        Product product = CreateProduct(100m, Currency.Usd);
+        Product.Update(product, product.Name, product.Description, ProductPrices.Create(1500m, 20m).Value, product.Quantity, product.CategoryId, UtcNow);
+
+        order.AddOrderItem(product, 2, UtcNow);
+
+        Assert.Equal(new Money(3000m, Currency.Bdt), order.TotalPrice);
+        Assert.Equal(new Money(1500m, Currency.Bdt), order.OrderItems[0].UnitPrice);
+    }
+
+    [Fact]
     public void Create_Should_RaiseOrderPlacedDomainEvent()
     {
         Order order = CreateOrder();
@@ -74,7 +87,7 @@ public class OrderTests
         return Product.Create(
             ProductName.Create("Keyboard").Value,
             ProductDescription.Create("Mechanical keyboard").Value,
-            new Money(priceAmount, currency),
+            OrderPlacementServiceTests.PricesIn(currency, priceAmount),
             10,
             CategoryId.New(),
             UtcNow).Value;

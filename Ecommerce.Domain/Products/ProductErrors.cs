@@ -11,8 +11,19 @@ public static class ProductErrors
 
     public static readonly Error InvalidPrice = new(
        "Product.InvalidPrice",
-       "The product price must be greater than zero",
+       "A product price must be greater than zero, with at most 2 decimal places and 16 digits before them",
        HttpStatusCode.BadRequest);
+
+    public static readonly Error PriceRequired = new(
+       "Product.PriceRequired",
+       "The product needs a BDT price, a USD price or both",
+       HttpStatusCode.BadRequest);
+
+    // A product saved without either price can be shown and edited, but not sold.
+    public static readonly Error NotPriced = new(
+       "Product.NotPriced",
+       "The product has no price, so it can't be ordered",
+       HttpStatusCode.Conflict);
 
     public static readonly Error InvalidQuantity = new(
        "Product.InvalidQuantity",

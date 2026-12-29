@@ -22,14 +22,14 @@ Modules: `Categories`, `Coupons`, `Products`, `Orders`, `Reviews`, `Users`.
 public sealed class Product : AggregateRoot<ProductId>
 {
     // 1. Private full constructor: every persisted field, passes id to base
-    private Product(ProductId id, ProductName name, ProductDescription description, Money price, int quantity, CategoryId categoryId, DateTime createdOnUtc) : base(id)
+    private Product(ProductId id, ProductName name, ProductDescription description, ProductPrices prices, int quantity, CategoryId categoryId, DateTime createdOnUtc) : base(id)
     {
         Name = name;
         // ...
         CreatedOnUtc = createdOnUtc;
     }
 
-    // 2. Private parameterless constructor: EF Core materializes through it because Money is an owned type
+    // 2. Private parameterless constructor: EF Core materializes through it because ProductPrices is an owned type
     private Product()
     {
     }
@@ -37,15 +37,15 @@ public sealed class Product : AggregateRoot<ProductId>
     // 3. Properties: FK/business fields, then timestamps. All { get; private set; }
     public CategoryId CategoryId { get; private set; }
     public ProductName Name { get; private set; }
-    public Money Price { get; private set; }
+    public ProductPrices? Prices { get; private set; }
     public int Quantity { get; private set; }
     public DateTime CreatedOnUtc { get; private set; }
     public DateTime? UpdatedOnUtc { get; private set; }
 
     // 4. Static factory: generates the id, raises the created event
-    public static Product Create(ProductName name, ProductDescription description, Money price, int quantity, CategoryId categoryId, DateTime createdOnUtc)
+    public static Product Create(ProductName name, ProductDescription description, ProductPrices prices, int quantity, CategoryId categoryId, DateTime createdOnUtc)
     {
-        var product = new Product(ProductId.New(), name, description, price, quantity, categoryId, createdOnUtc);
+        var product = new Product(ProductId.New(), name, description, prices, quantity, categoryId, createdOnUtc);
 
         product.RecordDomainEvent(new ProductCreatedDomainEvent(product.Id));
 
@@ -67,20 +67,20 @@ public sealed class Product : AggregateRoot<ProductId>
 Rules:
 
 - `public sealed class {Entity} : AggregateRoot<{Entity}Id>`. `Id` comes from the base class (`{ get; init; }`); don't redeclare it.
-- **A private full constructor** (calls `: base(id)`) that EF Core also uses to materialize the entity. Add a private parameterless one (with `#pragma warning disable CS8618`) **only when the entity has an owned type** (`Money` on `Product`, `Order`, `OrderItem`): EF Core can't bind an owned type through a constructor parameter.
+- **A private full constructor** (calls `: base(id)`) that EF Core also uses to materialize the entity. Add a private parameterless one (with `#pragma warning disable CS8618`) **only when the entity has an owned type** (`ProductPrices` on `Product`, `Money` on `Order` and `OrderItem`): EF Core can't bind an owned type through a constructor parameter.
 - **All properties use `{ get; private set; }`.** State changes only through the entity's static/instance methods; external code never assigns properties.
 - Properties are typed as **value objects and strongly typed IDs**, not primitives (`ProductName`, `Money`, `CategoryId`). Plain `int`/`bool`/`string` is fine where no VO exists (`Quantity`, `IsAdmin`, `PasswordHash`).
 - **Timestamps:** `CreatedOnUtc` (`DateTime`) is set by `Create`. `UpdatedOnUtc` (`DateTime?`) is set by `Update`. Both are **passed in by the caller** (from `TimeProvider`); the domain never reads the clock.
-- **`static Create(...)`** takes value objects plus `createdOnUtc`, generates the id with `{Entity}Id.New()`, raises `{Entity}CreatedDomainEvent`, and returns the entity. When the entity has rules beyond its value objects, `Create` returns `Result<{Entity}>` instead (`Product.Create` rejects a price <= 0 and a negative quantity with `ProductErrors.InvalidPrice` / `InvalidQuantity`).
+- **`static Create(...)`** takes value objects plus `createdOnUtc`, generates the id with `{Entity}Id.New()`, raises `{Entity}CreatedDomainEvent`, and returns the entity. When the entity has rules beyond its value objects, `Create` returns `Result<{Entity}>` instead (`Product.Create` rejects a negative quantity with `ProductErrors.InvalidQuantity`; the price rules are in the `ProductPrices` value object).
 - **`static Update({Entity} entity, ...)`** is the established pattern here. It takes the entity plus the mutable fields and `updatedOnUtc`, mutates the entity, and returns it (handlers reassign: `category = Category.Update(category, ...)`). `Product.Update` checks the same rules as `Product.Create` and returns `Result`, changing nothing on failure. It never touches `Id` or `CreatedOnUtc`. Match this shape for new entities.
-- **Reference other aggregates by ID** (`Product.CategoryId`, `Review.ProductId`, `Review.UserId`, `Order.UserId`). The one exception is `OrderItem.Product`, a navigation used for order responses. The price is copied into `OrderItem.UnitPrice` when the line is created, so a later price change doesn't change past orders.
+- **Reference other aggregates by ID** (`Product.CategoryId`, `Review.ProductId`, `Review.UserId`, `Order.UserId`). The one exception is `OrderItem.Product`, a navigation used for order responses. The price is copied into `OrderItem.UnitPrice` when the line is created, so a later price change doesn't change past orders. Which of a product's prices that is, is decided in one place, `ProductPrices.PreferredPrice()` (BDT, else USD).
 - Factories may take a related aggregate when they need data from it (`Review.Create(Product product, ...)` stores `product.Id`).
 
 ### Aggregates with children
 
 `Order` owns `OrderItem`s:
 
-- Add children **only through the aggregate**: `Result result = order.AddOrderItem(product, quantity, createdOnUtc)`. It enforces the invariants (quantity > 0, every line in the same currency), calls `OrderItem.Create(...)`, and keeps `TotalPrice` as the sum of `price × quantity` across lines.
+- Add children **only through the aggregate**: `Result result = order.AddOrderItem(product, quantity, createdOnUtc)`. It enforces the invariants (quantity > 0, the product has a price, every line in the same currency), calls `OrderItem.Create(...)`, and keeps `TotalPrice` as the sum of `price × quantity` across lines.
 - **Invariant violations return `Result.Failure({Entity}Errors.X)`** (`OrderErrors.InvalidQuantity`, `OrderErrors.CurrencyMismatch`); callers propagate the error. Don't throw for expected business failures.
 - Children are exposed read-only: `public IReadOnlyList<OrderItem> OrderItems => _orderItems;` over a `private readonly List<OrderItem> _orderItems`, which EF Core maps by convention. Only `AddOrderItem` adds to it.
 - Methods that must only run inside a domain service are `internal` (`Order.ApplyDiscount`, `Order.Cancel`), so a handler can't cancel an order without giving back its stock and coupon.
@@ -124,6 +124,7 @@ All value objects are **records**. Each lives in its own file in the module fold
 | Validated         | private constructor, `public static Result<T> Create(...)`, `public static readonly Error Invalid` on the type, `MaxLength` const for strings | `ProductName`, `ProductDescription`, `CategoryName`, `CategoryCode`, `FirstName`, `LastName`, `Email` (trimmed and stored lowercase, so the unique index catches case-only duplicates), `Comment`, `Rating` (1–5) |
 | Smart enum        | private constructor, `static readonly` instances, `All`, `IsSupported(code)`, `Result<Currency> FromCode(code)` | `Currency` (`Usd`, `Bdt`)                   |
 | Composite         | positional record with behavior                                                               | `Money(decimal Amount, Currency Currency)`  |
+| Several values    | private constructor, `Result<T> Create(...)` that checks them together, errors in `{Entity}Errors` | `ProductPrices` (a BDT and a USD price, at least one set) |
 
 Validated VO template (from `ProductName`):
 
@@ -157,7 +158,7 @@ public record ProductName
 
 `Money.Add(other)` returns `Result<Money>` with `Money.CurrencyMismatch` when the currencies differ. `Order.AddOrderItem` turns that into `OrderErrors.CurrencyMismatch`. Use `Money.Zero()` / `Money.Zero(currency)` and `IsZero()`. Amounts persist as `decimal(18, 2)`.
 
-`Currency.FromCode(code)` returns `Result<Currency>` with `Currency.Unsupported` for an unknown code. Validators still check `Currency.IsSupported(code)`.
+`Currency.FromCode(code)` returns `Result<Currency>` with `Currency.Unsupported` for an unknown code. No request carries a currency code today: the product endpoints take one price per currency.
 
 **Result or exception:** an expected business outcome (invalid value, a rule that rejects the request, insufficient stock) returns `Result.Failure`. Throw only for what shouldn't happen: a bug, an invalid internal state, or an infrastructure failure. For example, reading `.Value` of a failed `Result` throws, and so does an invalid value read back from the database.
 
