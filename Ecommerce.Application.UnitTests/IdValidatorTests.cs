@@ -46,7 +46,7 @@ public class IdValidatorTests
     {
         ValidationResult result = new CancelOrderCommandValidator().Validate(new CancelOrderCommand(Guid.CreateVersion7(), Guid.Empty));
 
-        ValidationAssert.HasSingleError(result, nameof(CancelOrderCommand.OrderId));
+        ValidationAssert.HasSingleError(result, "Id");
     }
 
     [Fact]

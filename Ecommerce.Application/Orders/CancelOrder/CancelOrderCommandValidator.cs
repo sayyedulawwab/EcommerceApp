@@ -6,6 +6,6 @@ public class CancelOrderCommandValidator : AbstractValidator<CancelOrderCommand>
     public CancelOrderCommandValidator()
     {
         RuleFor(c => c.UserId).NotEmpty();
-        RuleFor(c => c.OrderId).NotEmpty();
+        RuleFor(c => c.OrderId).NotEmpty().OverridePropertyName("Id");
     }
 }
