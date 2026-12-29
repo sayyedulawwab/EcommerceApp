@@ -16,15 +16,15 @@ namespace Ecommerce.API.Controllers.Coupons;
 [Route("api/v{v:apiVersion}/coupons")]
 [ApiController]
 [Authorize(Roles = Roles.Admin)]
-[ProducesProblem(StatusCodes.Status401Unauthorized)]
-[ProducesProblem(StatusCodes.Status403Forbidden)]
 public class CouponsController() : ControllerBase
 {
     [MapToApiVersion(1)]
     [HttpPost]
-    [ProducesResponseType<IdResponse>(StatusCodes.Status201Created, "application/json")]
-    [ProducesProblem(StatusCodes.Status400BadRequest)]
-    [ProducesProblem(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(IdResponse), StatusCodes.Status201Created, "application/json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status401Unauthorized, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status403Forbidden, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status409Conflict, "application/problem+json")]
     public async Task<IActionResult> AddCoupon(AddCouponRequest request, ICommandHandler<AddCouponCommand, Guid> handler, CancellationToken cancellationToken)
     {
         var command = new AddCouponCommand(request.Code, request.PercentOff, request.StartsOn.UtcDateTime, request.ExpiresOn.UtcDateTime, request.MaxRedemptions);
@@ -41,7 +41,9 @@ public class CouponsController() : ControllerBase
 
     [MapToApiVersion(1)]
     [HttpGet]
-    [ProducesResponseType<IReadOnlyList<CouponResponse>>(StatusCodes.Status200OK, "application/json")]
+    [ProducesResponseType(typeof(IReadOnlyList<CouponResponse>), StatusCodes.Status200OK, "application/json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status401Unauthorized, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status403Forbidden, "application/problem+json")]
     public async Task<IActionResult> GetCoupons(IQueryHandler<GetCouponsQuery, IReadOnlyList<CouponResponse>> handler, CancellationToken cancellationToken)
     {
         var query = new GetCouponsQuery();
@@ -58,10 +60,12 @@ public class CouponsController() : ControllerBase
 
     [MapToApiVersion(1)]
     [HttpPut("{id:guid}")]
-    [ProducesResponseType<IdResponse>(StatusCodes.Status200OK, "application/json")]
-    [ProducesProblem(StatusCodes.Status400BadRequest)]
-    [ProducesProblem(StatusCodes.Status404NotFound)]
-    [ProducesProblem(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(IdResponse), StatusCodes.Status200OK, "application/json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status401Unauthorized, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status403Forbidden, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status409Conflict, "application/problem+json")]
     public async Task<IActionResult> EditCoupon(Guid id, EditCouponRequest request, ICommandHandler<EditCouponCommand, Guid> handler, CancellationToken cancellationToken)
     {
         var command = new EditCouponCommand(id, request.PercentOff, request.StartsOn.UtcDateTime, request.ExpiresOn.UtcDateTime, request.MaxRedemptions);
@@ -78,10 +82,12 @@ public class CouponsController() : ControllerBase
 
     [MapToApiVersion(1)]
     [HttpDelete("{id:guid}")]
-    [ProducesResponseType<IdResponse>(StatusCodes.Status200OK, "application/json")]
-    [ProducesProblem(StatusCodes.Status400BadRequest)]
-    [ProducesProblem(StatusCodes.Status404NotFound)]
-    [ProducesProblem(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(IdResponse), StatusCodes.Status200OK, "application/json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status401Unauthorized, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status403Forbidden, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status409Conflict, "application/problem+json")]
     public async Task<IActionResult> DeleteCoupon(Guid id, ICommandHandler<DeleteCouponCommand, Guid> handler, CancellationToken cancellationToken)
     {
         var command = new DeleteCouponCommand(id);

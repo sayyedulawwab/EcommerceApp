@@ -19,7 +19,8 @@ paths:
 | BCrypt.Net-Next                         | Password hashing (bcrypt, work factor 12)                      |
 | Microsoft.AspNetCore.RateLimiting       | Per-IP sliding-window limits on the `/auth` endpoints                |
 | Asp.Versioning                          | URL segment only (`/api/v1/...`)                               |
-| Microsoft.AspNetCore.OpenApi            | `MapOpenApi()` (Development only)                              |
+| Microsoft.AspNetCore.OpenApi            | The OpenAPI document at `/openapi/v1.json` (Development only)  |
+| Swagger UI, Scalar.AspNetCore           | Render that document at `/swagger` and `/scalar` (Development only) |
 | Microsoft.Extensions.Logging            | `ILogger<T>` with message templates; no third-party logging library |
 | OpenTelemetry                           | Logs/traces/metrics → OTLP collector → Loki/Tempo/Prometheus → Grafana |
 | Bogus                                   | Development data seeding (`DataSeeder`)                        |
@@ -135,7 +136,7 @@ Rules:
 1. **Domain:** entity (`Entity<TId>`, private constructors, static `Create`/`Update`), `{Entity}Id`, value objects, `{Entity}Errors`, `{Entity}CreatedDomainEvent`.
 2. **Infrastructure:** `{Entity}Configuration` (table, ID/VO conversions, owned `Money`, FKs), a `DbSet<{Entity}>` on `IApplicationDbContext` and `ApplicationDbContext`, then an EF migration. Add a query repository only for a read that needs hand-written SQL.
 3. **Application:** feature folder containing the Command/Query record, `internal sealed` Handler, Validator (commands), and Response. Handlers are auto-registered by Scrutor; there is nothing to wire.
-4. **API:** `{Verb}{Entity}Request` record and a controller action (versioned route, handler injected as an action parameter, `ToActionResult()` on failure). Declare its success and error types (see the API guide) and commit the regenerated `Ecommerce.API.json`.
+4. **API:** `{Verb}{Entity}Request` record and a controller action (versioned route, handler injected as an action parameter, `ToActionResult()` on failure). Declare its success and error types with `[ProducesResponseType]` (see the API guide).
 5. **Side effects** (emails, etc.) go in an `IDomainEventHandler<TEvent>` for an event raised by the entity, never inline in the handler. Cache invalidation is the exception: it is done inline after `SaveChangesAsync` (see the Application guide).
 6. **Tests:** HTTP tests in `Ecommerce.IntegrationTests/{Module}/` against the real PostgreSQL container, unit tests in `Ecommerce.Domain.UnitTests/{Module}/` for new domain rules, and validator tests in `Ecommerce.Application.UnitTests/{Module}/` for new validation rules. Cover the success path **and every distinct failure path**. Never mock `DbSet` or use SQLite or the EF InMemory provider.
 

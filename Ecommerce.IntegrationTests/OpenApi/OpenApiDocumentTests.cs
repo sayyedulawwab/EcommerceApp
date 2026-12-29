@@ -54,6 +54,36 @@ public sealed class OpenApiDocumentTests
             types.Contains("string") && (types.Contains("number") || types.Contains("integer")));
     }
 
+    [Fact]
+    public async Task GetDocument_ShouldMarkOnlyTheAlwaysSentPropertiesAsRequired()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        // Act
+        JsonElement document = await _factory.Client.GetFromJsonAsync<JsonElement>("/openapi/v1.json", TestContext.Current.CancellationToken);
+
+        // Assert
+        JsonElement schemas = document.GetProperty("components").GetProperty("schemas");
+
+        // UpdatedOnUtc is the one property that can be null.
+        Assert.Equal(
+            ["categoryId", "createdOnUtc", "description", "id", "name", "priceAmount", "priceCurrency", "quantity", "reviews"],
+            RequiredProperties(schemas.GetProperty("ProductResponse")));
+
+        JsonElement page = schemas.GetProperty("PagedListOfProductResponse");
+
+        Assert.Equal(["hasNextPage", "hasPreviousPage", "items", "page", "pageSize", "totalCount"], RequiredProperties(page));
+        Assert.Equal("array", page.GetProperty("properties").GetProperty("items").GetProperty("type").GetString());
+
+        Assert.Equal(["code"], RequiredProperties(schemas.GetProperty("ApiProblemDetails")));
+    }
+
+    private static IEnumerable<string?> RequiredProperties(JsonElement schema)
+    {
+        return schema.GetProperty("required").EnumerateArray().Select(name => name.GetString()).Order(StringComparer.Ordinal);
+    }
+
     // Every "type" in the document that is a list, such as ["null", "string"].
     private static IEnumerable<string?[]> TypeLists(JsonElement element)
     {

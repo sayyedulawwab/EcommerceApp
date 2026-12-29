@@ -22,11 +22,11 @@ public class CategoriesController() : ControllerBase
     [MapToApiVersion(1)]
     [Authorize(Roles = Roles.Admin)]
     [HttpPost]
-    [ProducesResponseType<IdResponse>(StatusCodes.Status201Created, "application/json")]
-    [ProducesProblem(StatusCodes.Status400BadRequest)]
-    [ProducesProblem(StatusCodes.Status401Unauthorized)]
-    [ProducesProblem(StatusCodes.Status403Forbidden)]
-    [ProducesProblem(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(IdResponse), StatusCodes.Status201Created, "application/json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status401Unauthorized, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status403Forbidden, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status409Conflict, "application/problem+json")]
     public async Task<IActionResult> AddCategory(AddCategoryRequest request, ICommandHandler<AddCategoryCommand, Guid> handler, CancellationToken cancellationToken)
     {
         var command = new AddCategoryCommand(request.Name, request.Code);
@@ -44,7 +44,7 @@ public class CategoriesController() : ControllerBase
     [AllowAnonymous]
     [MapToApiVersion(1)]
     [HttpGet]
-    [ProducesResponseType<IReadOnlyList<CategoryResponse>>(StatusCodes.Status200OK, "application/json")]
+    [ProducesResponseType(typeof(IReadOnlyList<CategoryResponse>), StatusCodes.Status200OK, "application/json")]
     public async Task<IActionResult> GetCategories(IQueryHandler<GetCategoriesQuery, IReadOnlyList<CategoryResponse>> handler, CancellationToken cancellationToken)
     {
         var query = new GetCategoriesQuery();
@@ -62,9 +62,9 @@ public class CategoriesController() : ControllerBase
     [AllowAnonymous]
     [MapToApiVersion(1)]
     [HttpGet("{id}")]
-    [ProducesResponseType<CategoryResponse>(StatusCodes.Status200OK, "application/json")]
-    [ProducesProblem(StatusCodes.Status400BadRequest)]
-    [ProducesProblem(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(CategoryResponse), StatusCodes.Status200OK, "application/json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status404NotFound, "application/problem+json")]
     public async Task<IActionResult> GetCategory(Guid id, IQueryHandler<GetCategoryByIdQuery, CategoryResponse> handler, CancellationToken cancellationToken)
     {
         var query = new GetCategoryByIdQuery(id);
@@ -82,12 +82,12 @@ public class CategoriesController() : ControllerBase
     [MapToApiVersion(1)]
     [Authorize(Roles = Roles.Admin)]
     [HttpPut("{id}")]
-    [ProducesResponseType<IdResponse>(StatusCodes.Status200OK, "application/json")]
-    [ProducesProblem(StatusCodes.Status400BadRequest)]
-    [ProducesProblem(StatusCodes.Status401Unauthorized)]
-    [ProducesProblem(StatusCodes.Status403Forbidden)]
-    [ProducesProblem(StatusCodes.Status404NotFound)]
-    [ProducesProblem(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(IdResponse), StatusCodes.Status200OK, "application/json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status401Unauthorized, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status403Forbidden, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status409Conflict, "application/problem+json")]
     public async Task<IActionResult> EditCategory(Guid id, EditCategoryRequest request, ICommandHandler<EditCategoryCommand, Guid> handler, CancellationToken cancellationToken)
     {
         var command = new EditCategoryCommand(id, request.Name, request.Code);
@@ -105,12 +105,12 @@ public class CategoriesController() : ControllerBase
     [MapToApiVersion(1)]
     [Authorize(Roles = Roles.Admin)]
     [HttpDelete("{id}")]
-    [ProducesResponseType<IdResponse>(StatusCodes.Status200OK, "application/json")]
-    [ProducesProblem(StatusCodes.Status400BadRequest)]
-    [ProducesProblem(StatusCodes.Status401Unauthorized)]
-    [ProducesProblem(StatusCodes.Status403Forbidden)]
-    [ProducesProblem(StatusCodes.Status404NotFound)]
-    [ProducesProblem(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(IdResponse), StatusCodes.Status200OK, "application/json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status401Unauthorized, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status403Forbidden, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status409Conflict, "application/problem+json")]
     public async Task<IActionResult> DeleteCategory(Guid id, ICommandHandler<DeleteCategoryCommand, Guid> handler, CancellationToken cancellationToken)
     {
         var command = new DeleteCategoryCommand(id);

@@ -96,6 +96,36 @@ public sealed class EditProductTests
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
+    [Fact]
+    public async Task EditProduct_ShouldReturnNotFoundAndKeepTheProduct_WhenTheCategoryDoesNotExist()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        Category category = CategoryData.Create();
+        Product keyboard = ProductData.CreateProduct(category.Id, 100m);
+
+        await SeedAsync(category, keyboard);
+
+        using HttpClient adminClient = _factory.CreateAdminClient();
+
+        // Act
+        HttpResponseMessage response = await adminClient.PutAsJsonAsync($"/api/v1/products/{keyboard.Id.Value}", CreateRequest(Guid.NewGuid()), cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+
+        ProblemDetails? problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.NotNull(problem);
+        Assert.Equal("Category.NotFound", problem.Extensions["code"]?.ToString());
+
+        Product saved = await FindAsync(keyboard.Id);
+
+        Assert.Equal(category.Id, saved.CategoryId);
+        Assert.Equal(100m, saved.Price.Amount);
+    }
+
     private static EditProductRequest CreateRequest(Guid categoryId)
     {
         return new EditProductRequest

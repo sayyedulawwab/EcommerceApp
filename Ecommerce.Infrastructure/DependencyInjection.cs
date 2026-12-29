@@ -1,5 +1,4 @@
-﻿using System.Reflection;
-using Ecommerce.Application.Abstractions.Auth;
+﻿using Ecommerce.Application.Abstractions.Auth;
 using Ecommerce.Application.Abstractions.Data;
 using Ecommerce.Application.Abstractions.Emails;
 using Ecommerce.Application.Products;
@@ -73,7 +72,7 @@ public static class DependencyInjection
 
     private static void AddPersistence(IServiceCollection services, IConfiguration configuration)
     {
-        // Read when first resolved, not at registration: build-time OpenAPI generation boots the app
+        // Read when first resolved, not at registration: building the migration bundle starts the app
         // without any environment config and never touches the database.
         string GetConnectionString() => configuration.GetConnectionString("Database")
             ?? throw new InvalidOperationException("Connection string 'ConnectionStrings:Database' is not configured.");
@@ -99,13 +98,7 @@ public static class DependencyInjection
 
         // Fail at startup, not on the first login, when the key is missing or too short.
         services.AddSingleton<IValidateOptions<JwtOptions>, JwtOptionsValidator>();
-        OptionsBuilder<JwtOptions> jwtOptionsBuilder = services.AddOptions<JwtOptions>();
-
-        // The build-time OpenAPI step boots the app without any configuration, so it is the one host that skips the check.
-        if (Assembly.GetEntryAssembly()?.GetName().Name != "GetDocument.Insider")
-        {
-            jwtOptionsBuilder.ValidateOnStart();
-        }
+        services.AddOptions<JwtOptions>().ValidateOnStart();
 
         services.ConfigureOptions<JwtBearerOptionsSetup>();
 

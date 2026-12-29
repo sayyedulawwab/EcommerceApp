@@ -28,8 +28,7 @@ RUN dotnet publish \
     "Ecommerce.API.csproj" \
     -c $BUILD_CONFIGURATION \
     -o /app/publish \
-    /p:UseAppHost=false \
-    /p:OpenApiGenerateDocuments=false
+    /p:UseAppHost=false
 
 FROM base AS final
 

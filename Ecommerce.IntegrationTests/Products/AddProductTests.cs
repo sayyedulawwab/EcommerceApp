@@ -84,6 +84,31 @@ public sealed class AddProductTests
     }
 
     [Fact]
+    public async Task AddProduct_ShouldReturnNotFound_WhenTheCategoryDoesNotExist()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        using HttpClient adminClient = _factory.CreateAdminClient();
+
+        // Act
+        HttpResponseMessage response = await adminClient.PostAsJsonAsync("/api/v1/products", ProductData.Create(Guid.NewGuid()), cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+
+        ProblemDetails? problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.NotNull(problem);
+        Assert.Equal("Category.NotFound", problem.Extensions["code"]?.ToString());
+
+        bool anyProduct = await _factory.ExecuteScopeAsync(sp =>
+            sp.GetRequiredService<ApplicationDbContext>().Set<Product>().AnyAsync());
+
+        Assert.False(anyProduct);
+    }
+
+    [Fact]
     public async Task AddProduct_ShouldReturnForbidden_WhenTheUserIsNotAnAdmin()
     {
         // Arrange
