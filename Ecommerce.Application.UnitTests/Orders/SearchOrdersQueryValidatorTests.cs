@@ -75,7 +75,7 @@ public class SearchOrdersQueryValidatorTests
     {
         ValidationResult result = Validator.Validate(ValidQuery with { FromUtc = FromUtc, ToUtc = FromUtc.AddDays(-1) });
 
-        ValidationAssert.HasSingleError(result, nameof(SearchOrdersQuery.ToUtc));
+        ValidationAssert.HasSingleError(result, "To");
     }
 
     [Fact]
