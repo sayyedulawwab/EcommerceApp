@@ -30,7 +30,7 @@ public class ProductsController() : ControllerBase
     [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status404NotFound, "application/problem+json")]
     public async Task<IActionResult> AddProduct(AddProductRequest request, ICommandHandler<AddProductCommand, Guid> handler, CancellationToken cancellationToken)
     {
-        var command = new AddProductCommand(request.Name, request.Description, request.PriceCurrency, request.PriceAmount, request.Quantity, request.CategoryId);
+        var command = new AddProductCommand(request.Name, request.Description, request.PriceBdt, request.PriceUsd, request.Quantity, request.CategoryId);
 
         Result<Guid> result = await handler.HandleAsync(command, cancellationToken);
 
@@ -92,7 +92,7 @@ public class ProductsController() : ControllerBase
     [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status409Conflict, "application/problem+json")]
     public async Task<IActionResult> EditProduct(Guid id, EditProductRequest request, ICommandHandler<EditProductCommand, Guid> handler, CancellationToken cancellationToken)
     {
-        var command = new EditProductCommand(id, request.Name, request.Description, request.PriceCurrency, request.PriceAmount, request.Quantity, request.CategoryId);
+        var command = new EditProductCommand(id, request.Name, request.Description, request.PriceBdt, request.PriceUsd, request.Quantity, request.CategoryId);
 
         Result<Guid> result = await handler.HandleAsync(command, cancellationToken);
 

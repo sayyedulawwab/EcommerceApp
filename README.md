@@ -153,14 +153,14 @@ POST /api/v1/products
 {
   "name": "Laptop",
   "description": "High-performance laptop.",
-  "priceCurrency": "USD",
-  "priceAmount": 1099.99,
+  "priceBdt": 120000,
+  "priceUsd": 1099.99,
   "quantity": 50,
   "categoryId": "3fa85f64-5717-4562-b3fc-2c963f66afa6"
 }
 ```
 
-Supported currencies: `USD`, `BDT`.
+A product has a price in Bangladeshi taka (`priceBdt`), in US dollars (`priceUsd`), or both. Adding and editing need both fields in the body, and `null` means no price in that currency. At least one must be set, greater than 0, with at most 2 decimal places. `minPrice`, `maxPrice` and the `PriceAmount` sort don't pick a market yet: they use the BDT price, or the USD price of a product without one.
 
 ### Categories
 
@@ -195,7 +195,7 @@ POST /api/v1/orders
 }
 ```
 
-All products in one order must use the same currency. `couponCode` is optional. A coupon takes a percentage off the order total, is valid for a period, and can be used a limited number of times. Development seeds `WELCOME10` and `FLASH25`. Out of stock or a used-up coupon returns 409.
+An order line uses the product's BDT price, or its USD price when it has no BDT price. All products in one order must use the same currency. A product without a price can't be ordered (409 `Product.NotPriced`). `couponCode` is optional. A coupon takes a percentage off the order total, is valid for a period, and can be used a limited number of times. Development seeds `WELCOME10` and `FLASH25`. Out of stock or a used-up coupon returns 409.
 
 Order search query parameters, all optional: `status` (`Placed`, `Cancelled`, ...), `from` and `to` (ISO 8601 with an offset, filtering on the order date), `page` (default 1), `pageSize` (default 10, at most 100), `sortColumn` (`CreatedOnUtc` or `TotalPrice`) and `sortOrder` (`asc` or `desc`, default `desc`). The result is paged like the product search.
 

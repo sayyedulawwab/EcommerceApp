@@ -46,7 +46,7 @@ public sealed class SearchOrdersTests
         {
             ApplicationDbContext db = sp.GetRequiredService<ApplicationDbContext>();
             Product product = await db.Set<Product>().FirstAsync(p => p.Id == keyboard.Id);
-            Product.Update(product, product.Name, product.Description, new Money(150m, product.Price.Currency), product.Quantity, product.CategoryId, DateTime.UtcNow);
+            Product.Update(product, product.Name, product.Description, ProductPrices.Create(null, 150m).Value, product.Quantity, product.CategoryId, DateTime.UtcNow);
             await db.SaveChangesAsync();
         });
 

@@ -124,6 +124,37 @@ public sealed class CancelOrderTests
     }
 
     [Fact]
+    public async Task CancelOrder_ShouldGiveBackTheStock_WhenTheProductHasNoPrice()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        User user = UserData.Create();
+        Category category = CategoryData.Create();
+        Product keyboard = ProductData.CreateProduct(category.Id, 100m);
+
+        await SeedAsync(user, category, keyboard);
+
+        using HttpClient client = _factory.CreateClientForUser(user.Id.Value);
+
+        Guid orderId = await PlaceOrderAsync(client, keyboard, 3);
+        await _factory.ExecuteScopeAsync(sp =>
+            ProductData.ClearNewPricesAsync(sp.GetRequiredService<ApplicationDbContext>(), keyboard.Id));
+
+        // Act
+        HttpResponseMessage response = await client.PostAsync($"/api/v1/orders/{orderId}/cancel", null, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+
+        Product saved = await _factory.ExecuteScopeAsync(sp =>
+            sp.GetRequiredService<ApplicationDbContext>().Set<Product>().AsNoTracking().SingleAsync(p => p.Id == keyboard.Id));
+
+        Assert.Equal(10, saved.Quantity);
+        Assert.Null(saved.Prices);
+    }
+
+    [Fact]
     public async Task CancelOrder_ShouldReturnBadRequest_WhenTheOrderIdIsEmpty()
     {
         // Arrange

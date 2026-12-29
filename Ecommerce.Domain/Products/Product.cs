@@ -7,11 +7,11 @@ namespace Ecommerce.Domain.Products;
 
 public sealed class Product : AggregateRoot<ProductId>
 {
-    private Product(ProductId id, ProductName name, ProductDescription description, Money price, int quantity, CategoryId categoryId, DateTime createdOnUtc) : base(id)
+    private Product(ProductId id, ProductName name, ProductDescription description, ProductPrices prices, int quantity, CategoryId categoryId, DateTime createdOnUtc) : base(id)
     {
         Name = name;
         Description = description;
-        Price = price;
+        SetPrices(prices);
         Quantity = quantity;
         CategoryId = categoryId;
         CreatedOnUtc = createdOnUtc;
@@ -26,30 +26,35 @@ public sealed class Product : AggregateRoot<ProductId>
     public CategoryId CategoryId { get; private set; }
     public ProductName Name { get; private set; }
     public ProductDescription Description { get; private set; }
-    public Money Price { get; private set; }
+    // Null when neither price is stored: the previous release can still add such a product while this one is deployed.
+    public ProductPrices? Prices { get; private set; }
+    // The single price the previous release reads. Every write fills both; this release reads Prices instead.
+    // Nullable because a later release stops writing them, and a rollback from it must still load those rows.
+    public decimal? PriceAmount { get; private set; }
+    public Currency? PriceCurrency { get; private set; }
     public int Quantity { get; private set; }
     public DateTime CreatedOnUtc { get; private set; }
     public DateTime? UpdatedOnUtc { get; private set; }
 
-    public static Result<Product> Create(ProductName name, ProductDescription description, Money price, int quantity, CategoryId categoryId, DateTime createdOnUtc)
+    public static Result<Product> Create(ProductName name, ProductDescription description, ProductPrices prices, int quantity, CategoryId categoryId, DateTime createdOnUtc)
     {
-        Result valid = Validate(price, quantity);
+        Result valid = Validate(quantity);
 
         if (valid.IsFailure)
         {
             return Result.Failure<Product>(valid.Error);
         }
 
-        var product = new Product(ProductId.New(), name, description, price, quantity, categoryId, createdOnUtc);
+        var product = new Product(ProductId.New(), name, description, prices, quantity, categoryId, createdOnUtc);
 
         product.RecordDomainEvent(new ProductCreatedDomainEvent(product.Id));
 
         return product;
     }
 
-    public static Result Update(Product product, ProductName name, ProductDescription description, Money price, int quantity, CategoryId categoryId, DateTime updatedOnUtc)
+    public static Result Update(Product product, ProductName name, ProductDescription description, ProductPrices prices, int quantity, CategoryId categoryId, DateTime updatedOnUtc)
     {
-        Result valid = Validate(price, quantity);
+        Result valid = Validate(quantity);
 
         if (valid.IsFailure)
         {
@@ -58,7 +63,7 @@ public sealed class Product : AggregateRoot<ProductId>
 
         product.Name = name;
         product.Description = description;
-        product.Price = price;
+        product.SetPrices(prices);
         product.Quantity = quantity;
         product.CategoryId = categoryId;
         product.UpdatedOnUtc = updatedOnUtc;
@@ -66,13 +71,17 @@ public sealed class Product : AggregateRoot<ProductId>
         return Result.Success();
     }
 
-    private static Result Validate(Money price, int quantity)
+    private void SetPrices(ProductPrices prices)
     {
-        if (price.Amount <= 0)
-        {
-            return Result.Failure(ProductErrors.InvalidPrice);
-        }
+        Money preferred = prices.PreferredPrice();
 
+        Prices = prices;
+        PriceAmount = preferred.Amount;
+        PriceCurrency = preferred.Currency;
+    }
+
+    private static Result Validate(int quantity)
+    {
         if (quantity < 0)
         {
             return Result.Failure(ProductErrors.InvalidQuantity);

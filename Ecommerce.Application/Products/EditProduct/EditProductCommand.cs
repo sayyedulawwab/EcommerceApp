@@ -1,4 +1,4 @@
 ﻿using Ecommerce.Application.Abstractions.Messaging;
 
 namespace Ecommerce.Application.Products.EditProduct;
-public record EditProductCommand(Guid Id, string Name, string Description, string PriceCurrency, decimal PriceAmount, int Quantity, Guid CategoryId) : ICommand<Guid>;
+public record EditProductCommand(Guid Id, string Name, string Description, decimal? PriceBdt, decimal? PriceUsd, int Quantity, Guid CategoryId) : ICommand<Guid>;

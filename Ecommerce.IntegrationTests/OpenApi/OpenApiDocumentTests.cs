@@ -66,10 +66,18 @@ public sealed class OpenApiDocumentTests
         // Assert
         JsonElement schemas = document.GetProperty("components").GetProperty("schemas");
 
-        // UpdatedOnUtc is the one property that can be null.
+        // UpdatedOnUtc and the two prices are the properties that can be null.
         Assert.Equal(
-            ["categoryId", "createdOnUtc", "description", "id", "name", "priceAmount", "priceCurrency", "quantity", "reviews"],
+            ["categoryId", "createdOnUtc", "description", "id", "name", "quantity", "reviews"],
             RequiredProperties(schemas.GetProperty("ProductResponse")));
+
+        // A request must still send both prices, even as null.
+        Assert.Superset(
+            new HashSet<string?> { "priceBdt", "priceUsd" },
+            RequiredProperties(schemas.GetProperty("AddProductRequest")).ToHashSet());
+        Assert.Superset(
+            new HashSet<string?> { "priceBdt", "priceUsd" },
+            RequiredProperties(schemas.GetProperty("EditProductRequest")).ToHashSet());
 
         JsonElement page = schemas.GetProperty("PagedListOfProductResponse");
 

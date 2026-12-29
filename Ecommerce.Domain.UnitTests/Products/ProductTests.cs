@@ -35,21 +35,20 @@ public class ProductTests
         Assert.Equal(10, product.Quantity);
     }
 
-    [Theory]
-    [InlineData(0)]
-    [InlineData(-1)]
-    public void Create_Should_ReturnInvalidPrice_WhenPriceIsNotPositive(decimal amount)
+    [Fact]
+    public void Update_Should_WriteTheOldPriceColumns_WhenThePricesChange()
     {
-        Result<Product> result = Product.Create(
-            ProductName.Create("Keyboard").Value,
-            ProductDescription.Create("Mechanical keyboard").Value,
-            new Money(amount, Currency.Usd),
-            10,
-            CategoryId.New(),
-            UtcNow);
+        Product product = CreateProduct(quantity: 10);
 
-        Assert.True(result.IsFailure);
-        Assert.Equal(ProductErrors.InvalidPrice, result.Error);
+        Product.Update(product, product.Name, product.Description, ProductPrices.Create(1500m, 20m).Value, 10, product.CategoryId, UtcNow);
+
+        Assert.Equal(1500m, product.PriceAmount);
+        Assert.Equal(Currency.Bdt, product.PriceCurrency);
+
+        Product.Update(product, product.Name, product.Description, ProductPrices.Create(null, 20m).Value, 10, product.CategoryId, UtcNow);
+
+        Assert.Equal(20m, product.PriceAmount);
+        Assert.Equal(Currency.Usd, product.PriceCurrency);
     }
 
     [Fact]
@@ -58,7 +57,7 @@ public class ProductTests
         Result<Product> result = Product.Create(
             ProductName.Create("Keyboard").Value,
             ProductDescription.Create("Mechanical keyboard").Value,
-            new Money(100m, Currency.Usd),
+            ProductPrices.Create(null, 100m).Value,
             -1,
             CategoryId.New(),
             UtcNow);
@@ -76,7 +75,7 @@ public class ProductTests
             product,
             ProductName.Create("Other").Value,
             product.Description,
-            product.Price,
+            ProductPrices.Create(1500m, null).Value,
             -1,
             product.CategoryId,
             UtcNow);
@@ -92,7 +91,7 @@ public class ProductTests
         return Product.Create(
             ProductName.Create("Keyboard").Value,
             ProductDescription.Create("Mechanical keyboard").Value,
-            new Money(100m, Currency.Usd),
+            ProductPrices.Create(null, 100m).Value,
             quantity,
             CategoryId.New(),
             UtcNow).Value;

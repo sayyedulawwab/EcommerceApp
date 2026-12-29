@@ -57,8 +57,8 @@ internal sealed class ProductQueryRepository(NpgsqlDataSource dataSource) : IPro
             p.id AS Id,
             p.name AS Name,
             p.description AS Description,
-            p.price_amount AS PriceAmount,
-            p.price_currency AS PriceCurrency,
+            p.price_bdt AS PriceBdt,
+            p.price_usd AS PriceUsd,
             p.quantity AS Quantity,
             p.created_on_utc AS CreatedOnUtc,
             p.updated_on_utc AS UpdatedOnUtc,
@@ -67,8 +67,12 @@ internal sealed class ProductQueryRepository(NpgsqlDataSource dataSource) : IPro
 
         sqlBuilder.Append(where);
 
+        // Until the search knows the market, a price is the old single column, which the response no longer selects.
+        // The price filter above uses it too.
+        string orderColumn = sortColumn == "PriceAmount" ? "p.price_amount" : sortColumn;
+
         // The ID is the last sort key, so rows with equal values keep one order and a page never repeats or skips a row.
-        sqlBuilder.AppendFormat(CultureInfo.InvariantCulture, " ORDER BY {0} {1}, p.id", sortColumn, sortOrder);
+        sqlBuilder.AppendFormat(CultureInfo.InvariantCulture, " ORDER BY {0} {1}, p.id", orderColumn, sortOrder);
 
         sqlBuilder.Append(" OFFSET (@PageSize * (@Page - 1)) ROWS FETCH NEXT @PageSize ROWS ONLY;");
 

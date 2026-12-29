@@ -55,15 +55,26 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
                .HasMaxLength(200)
                .HasConversion(name => name.Value, value => ProductName.Create(value).Value);
 
-        builder.OwnsOne(product => product.Price, priceBuilder =>
+        // Both columns are optional, so EF Core leaves Prices null for a row that has neither.
+        builder.OwnsOne(product => product.Prices, pricesBuilder =>
         {
-            priceBuilder.Property(money => money.Amount)
-                        .HasColumnType("decimal(18, 2)");
+            pricesBuilder.Property(prices => prices.Bdt)
+                         .HasColumnName("price_bdt")
+                         .HasColumnType("decimal(18, 2)");
 
-            priceBuilder.Property(money => money.Currency)
-                        .HasConversion(currency => currency.Code, code => Currency.FromCode(code).Value)
-                        .HasDefaultValue(Currency.Bdt);
+            pricesBuilder.Property(prices => prices.Usd)
+                         .HasColumnName("price_usd")
+                         .HasColumnType("decimal(18, 2)");
         });
+
+        // The single price the previous release reads. Plain nullable properties, so a row loads
+        // whichever of the two columns is null.
+        builder.Property(product => product.PriceAmount)
+               .HasColumnType("decimal(18, 2)");
+
+        builder.Property(product => product.PriceCurrency)
+               .HasConversion(currency => currency!.Code, code => Currency.FromCode(code).Value)
+               .HasDefaultValue(Currency.Bdt);
 
         builder.Property(product => product.CreatedOnUtc);
         builder.Property(product => product.UpdatedOnUtc);
@@ -82,6 +93,7 @@ Rules:
 - **Every strongly typed ID** (key and FK) uses `HasConversion(id => id.Value, value => new XId(value))`.
 - **Single-value VOs** convert back through their factory: `HasConversion(vo => vo.Value, value => ProductName.Create(value).Value)`. An invalid value in the database is a bug, so `.Value` throwing there is intended.
 - **`Money`** uses `OwnsOne` with `decimal(18, 2)` amount and currency stored as its code via `Currency.FromCode(code).Value`, default `Currency.Bdt`. The resulting columns are `{prop}_amount` and `{prop}_currency`.
+- **`ProductPrices`** uses `OwnsOne` with explicit column names (`price_bdt`, `price_usd`). EF Core logs a warning at startup that the owned type has no required column; that is intended, and code reads `product.Prices` as nullable. `products.price_amount` and `price_currency` are still written (`ProductPrices.PreferredPrice()`) and still used by the search's price filter and sort, but prices are read from the new columns.
 - Max lengths: names/codes/emails `200`, descriptions `2000`.
 - `order_items.product_id`, `orders.coupon_id` and `products.category_id` are `Restrict`, not cascade: deleting a product, coupon or category must not delete order history or products. The delete handlers check first and return 409 (`HasOrders`, `HasProducts`); if a row is added between the check and the save, they catch the `DbUpdateException`, check again and return the same 409. `DeleteProduct` returns `ProductErrors.HasOrders` (409) first.
 - **Cross-aggregate FKs** use `HasOne<OtherAggregate>().WithMany().HasForeignKey(x => x.OtherId)`, with no navigation property. Use a real navigation only where the domain has one (`OrderItem.Product`, `Order.OrderItems`).
@@ -124,7 +136,7 @@ internal sealed class ProductQueryRepository(NpgsqlDataSource dataSource) : IPro
 
 - Create with: `dotnet ef migrations add <Name> --project Ecommerce.Infrastructure --startup-project Ecommerce.API`.
 - `Migrations/**` is marked `generated_code` in `.editorconfig`. **Never hand-edit it.** Change the configuration and generate a new migration.
-- Existing migrations: `Initial`, `UpdateDateTimeFields`, `MakeOrderUpdatedOnUtcNullable`, `AddProductConcurrencyToken`, `AddCouponsAndOrderCancellation` (backfills `order_items.unit_price_*` from the product's price at migration time), `RestrictCategoryDelete`, `AddCategoryUniqueIndexes`, `AddProductNameTrigramIndex` (enables `pg_trgm`, adds `ix_products_name`), `AddUserEmailUniqueIndex`, `AddRefreshTokens`, `NormalizeUserEmailCase` (lowercases existing `users.email`; fails if two rows differ only in case).
+- Existing migrations: `Initial`, `UpdateDateTimeFields`, `MakeOrderUpdatedOnUtcNullable`, `AddProductConcurrencyToken`, `AddCouponsAndOrderCancellation` (backfills `order_items.unit_price_*` from the product's price at migration time), `RestrictCategoryDelete`, `AddCategoryUniqueIndexes`, `AddProductNameTrigramIndex` (enables `pg_trgm`, adds `ix_products_name`), `AddUserEmailUniqueIndex`, `AddRefreshTokens`, `NormalizeUserEmailCase` (lowercases existing `users.email`; fails if two rows differ only in case), `AddProductMarketPrices` (adds `products.price_bdt` / `price_usd`, copies `price_amount` into one of them by `price_currency`, makes the old two columns nullable).
 - The only acceptable hand edit is adding a data fix-up (`migrationBuilder.Sql(...)`) to a **new** migration you just generated, e.g. resetting values that the old schema forced (see `MakeOrderUpdatedOnUtcNullable`). Never edit a migration that has already been applied anywhere.
 - Before committing, check that the generated `Up`/`Down` contains only the change you intended; anything else means the model drifted.
 - In every other environment migrations are applied by the migration bundle (`deploy/migrations.Dockerfile`, run by `deploy/deploy.sh` before the containers switch), never at startup.
@@ -193,4 +205,4 @@ Consumers take `IOptions<T>`. Follow this pattern for new settings.
 
 ## Seeding (`DataSeeder`, Development only)
 
-Seeds 10 users (password `test1234`, random `IsAdmin`), 10 categories and 100 products (BDT) with Bogus, always through domain factories (`User.Create`, `Category.Create`, `Product.Create`).
+Seeds 10 users (password `test1234`, random `IsAdmin`), 10 categories and 100 products (a BDT price only) with Bogus, always through domain factories (`User.Create`, `Category.Create`, `Product.Create`).

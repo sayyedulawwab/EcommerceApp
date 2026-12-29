@@ -3,11 +3,9 @@ using Bogus;
 using Ecommerce.Domain.Categories;
 using Ecommerce.Domain.Coupons;
 using Ecommerce.Domain.Products;
-using Ecommerce.Domain.Shared;
 using Ecommerce.Domain.Users;
 using Ecommerce.Infrastructure.Auth;
 using Microsoft.Extensions.Options;
-using Currency = Ecommerce.Domain.Shared.Currency;
 
 namespace Ecommerce.Infrastructure.Data;
 
@@ -73,10 +71,10 @@ public static class DataSeeder
             ProductName name = ProductName.Create(faker.Commerce.ProductName()).Value;
             ProductDescription description = ProductDescription.Create(faker.Commerce.ProductAdjective()).Value;
             int quantity = faker.Random.Number(1, 100);
-            var price = new Money(faker.Finance.Amount(1, 1000), Currency.Bdt);
+            ProductPrices prices = ProductPrices.Create(faker.Finance.Amount(1, 1000), null).Value;
             CategoryId categoryId = productCategoryGuids[i % productCategoryGuids.Count];
 
-            Product product = Product.Create(name, description, price, quantity, categoryId, DateTime.UtcNow).Value;
+            Product product = Product.Create(name, description, prices, quantity, categoryId, DateTime.UtcNow).Value;
 
             context.Set<Product>().Add(product);
         }

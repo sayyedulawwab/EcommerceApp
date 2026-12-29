@@ -78,7 +78,7 @@ public class OrderPlacementServiceTests
         Product keyboard = CreateProduct(100m, Currency.Usd, quantity: 10);
 
         Order order = OrderPlacementService.Place(UserId.New(), [(keyboard, 1)], coupon: null, UtcNow).Value;
-        Product.Update(keyboard, keyboard.Name, keyboard.Description, new Money(150m, Currency.Usd), keyboard.Quantity, keyboard.CategoryId, UtcNow);
+        Product.Update(keyboard, keyboard.Name, keyboard.Description, PricesIn(Currency.Usd, 150m), keyboard.Quantity, keyboard.CategoryId, UtcNow);
 
         Assert.Equal(100m, order.OrderItems[0].UnitPrice.Amount);
     }
@@ -144,9 +144,17 @@ public class OrderPlacementServiceTests
         return Product.Create(
             ProductName.Create("Keyboard").Value,
             ProductDescription.Create("Mechanical keyboard").Value,
-            new Money(priceAmount, currency),
+            PricesIn(currency, priceAmount),
             quantity,
             CategoryId.New(),
             UtcNow).Value;
+    }
+
+    // A price in one currency only, so the order uses that currency.
+    internal static ProductPrices PricesIn(Currency currency, decimal amount)
+    {
+        return ProductPrices.Create(
+            currency == Currency.Bdt ? amount : null,
+            currency == Currency.Usd ? amount : null).Value;
     }
 }

@@ -37,16 +37,26 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
                .HasColumnType("xid")
                .IsRowVersion();
 
-        builder.OwnsOne(product => product.Price, priceBuilder =>
+        // Both columns are optional, so EF Core leaves Prices null for a row that has neither.
+        builder.OwnsOne(product => product.Prices, pricesBuilder =>
         {
-            priceBuilder.Property(money => money.Amount)
-                        .HasColumnType("decimal(18, 2)");
+            pricesBuilder.Property(prices => prices.Bdt)
+                         .HasColumnName("price_bdt")
+                         .HasColumnType("decimal(18, 2)");
 
-            priceBuilder.Property(money => money.Currency)
-                        .HasConversion(currency => currency.Code, code => Currency.FromCode(code).Value)
-                        .HasDefaultValue(Currency.Bdt);
-
+            pricesBuilder.Property(prices => prices.Usd)
+                         .HasColumnName("price_usd")
+                         .HasColumnType("decimal(18, 2)");
         });
+
+        // The single price the previous release reads. Plain nullable properties, not an owned Money,
+        // so a row loads whichever of the two columns is null.
+        builder.Property(product => product.PriceAmount)
+               .HasColumnType("decimal(18, 2)");
+
+        builder.Property(product => product.PriceCurrency)
+               .HasConversion(currency => currency!.Code, code => Currency.FromCode(code).Value)
+               .HasDefaultValue(Currency.Bdt);
 
         builder.Property(product => product.CreatedOnUtc);
         builder.Property(product => product.UpdatedOnUtc);

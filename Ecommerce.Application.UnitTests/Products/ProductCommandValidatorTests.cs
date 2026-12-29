@@ -8,8 +8,8 @@ public class ProductCommandValidatorTests
 {
     private static readonly AddProductCommandValidator AddValidator = new();
     private static readonly EditProductCommandValidator EditValidator = new();
-    private static readonly AddProductCommand ValidAddCommand = new("Keyboard", "Mechanical keyboard", "USD", 49.99m, 10, Guid.CreateVersion7());
-    private static readonly EditProductCommand ValidEditCommand = new(Guid.CreateVersion7(), "Keyboard", "Mechanical keyboard", "USD", 49.99m, 10, Guid.CreateVersion7());
+    private static readonly AddProductCommand ValidAddCommand = new("Keyboard", "Mechanical keyboard", 5500m, 49.99m, 10, Guid.CreateVersion7());
+    private static readonly EditProductCommand ValidEditCommand = new(Guid.CreateVersion7(), "Keyboard", "Mechanical keyboard", 5500m, 49.99m, 10, Guid.CreateVersion7());
 
     [Fact]
     public void Validate_Should_ReturnNoErrors_WhenCommandsAreValid()
@@ -50,23 +50,36 @@ public class ProductCommandValidatorTests
         ValidationAssert.HasSingleError(EditValidator.Validate(ValidEditCommand with { Description = description }), nameof(EditProductCommand.Description));
     }
 
-    [Theory]
-    [InlineData("EUR")]
-    [InlineData("usd")]
-    [InlineData("")]
-    public void Validate_Should_ReturnError_WhenCurrencyIsNotSupported(string currency)
+    [Fact]
+    public void Validate_Should_ReturnNoErrors_WhenOnlyOnePriceIsSet()
     {
-        ValidationAssert.HasSingleError(AddValidator.Validate(ValidAddCommand with { PriceCurrency = currency }), nameof(AddProductCommand.PriceCurrency));
-        ValidationAssert.HasSingleError(EditValidator.Validate(ValidEditCommand with { PriceCurrency = currency }), nameof(EditProductCommand.PriceCurrency));
+        Assert.True(AddValidator.Validate(ValidAddCommand with { PriceBdt = null }).IsValid);
+        Assert.True(AddValidator.Validate(ValidAddCommand with { PriceUsd = null }).IsValid);
+        Assert.True(EditValidator.Validate(ValidEditCommand with { PriceBdt = null }).IsValid);
+        Assert.True(EditValidator.Validate(ValidEditCommand with { PriceUsd = null }).IsValid);
     }
 
+    [Fact]
+    public void Validate_Should_ReturnOneError_WhenBothPricesAreNull()
+    {
+        ValidationAssert.HasSingleError(AddValidator.Validate(ValidAddCommand with { PriceBdt = null, PriceUsd = null }), nameof(AddProductCommand.PriceBdt));
+        ValidationAssert.HasSingleError(EditValidator.Validate(ValidEditCommand with { PriceBdt = null, PriceUsd = null }), nameof(EditProductCommand.PriceBdt));
+    }
+
+    // Not positive, more than 2 decimals, and too large for decimal(18, 2).
     [Theory]
     [InlineData(0)]
     [InlineData(-1)]
-    public void Validate_Should_ReturnError_WhenPriceIsNotPositive(decimal amount)
+    [InlineData(10.005)]
+    [InlineData(1e16)]
+    public void Validate_Should_ReturnError_WhenAPriceIsInvalid(double value)
     {
-        ValidationAssert.HasSingleError(AddValidator.Validate(ValidAddCommand with { PriceAmount = amount }), nameof(AddProductCommand.PriceAmount));
-        ValidationAssert.HasSingleError(EditValidator.Validate(ValidEditCommand with { PriceAmount = amount }), nameof(EditProductCommand.PriceAmount));
+        decimal amount = (decimal)value;
+
+        ValidationAssert.HasSingleError(AddValidator.Validate(ValidAddCommand with { PriceBdt = amount }), nameof(AddProductCommand.PriceBdt));
+        ValidationAssert.HasSingleError(AddValidator.Validate(ValidAddCommand with { PriceUsd = amount }), nameof(AddProductCommand.PriceUsd));
+        ValidationAssert.HasSingleError(EditValidator.Validate(ValidEditCommand with { PriceBdt = amount }), nameof(EditProductCommand.PriceBdt));
+        ValidationAssert.HasSingleError(EditValidator.Validate(ValidEditCommand with { PriceUsd = amount }), nameof(EditProductCommand.PriceUsd));
     }
 
     [Fact]
