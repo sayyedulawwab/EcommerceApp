@@ -142,6 +142,7 @@ Rules:
   8. `return entity.Id.Value;` (implicit `Result<Guid>`).
 - Timestamps always come from `timeProvider.GetUtcNow().UtcDateTime`.
 - Pass `cancellationToken` through every async call.
+- A file that belongs to a row is stored before the row. When saving the row fails, delete the file only after checking that the row isn't there: PostgreSQL can commit a row whose answer is lost (`AddProductImageCommandHandler`).
 - Side effects such as email belong in a domain-event handler, not inline here.
 
 ---

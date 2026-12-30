@@ -48,24 +48,24 @@ internal sealed class AddProductImageCommandHandler(
 
         ProductImage newImage = created.Value;
 
-        // The file first, then the row: a row never points at a file that was not stored. A save that fails or throws
-        // may still have stored it, so every way out without a saved row deletes it.
-        bool saved = false;
+        // The file first, then the row: a row never points at a file that was not stored. A storage call that fails or
+        // throws may still have stored the file, so it is deleted.
+        bool stored = false;
 
         try
         {
-            Result stored = await fileStorage.SaveAsync(newImage.StorageKey, request.File, newImage.ContentType.ContentType, cancellationToken);
+            Result file = await fileStorage.SaveAsync(newImage.StorageKey, request.File, newImage.ContentType.ContentType, cancellationToken);
 
-            if (stored.IsFailure)
+            if (file.IsFailure)
             {
-                return Result.Failure<Guid>(stored.Error);
+                return Result.Failure<Guid>(file.Error);
             }
 
-            saved = true;
+            stored = true;
         }
         finally
         {
-            if (!saved)
+            if (!stored)
             {
                 await DeleteFileAsync(newImage);
             }
@@ -104,13 +104,15 @@ internal sealed class AddProductImageCommandHandler(
 
             return Result.Failure(count >= ProductImage.MaxPerProduct ? ProductImageErrors.LimitReached : ProductImageErrors.PositionTaken);
         }
-        catch (Exception)
+        catch (Exception exception)
         {
             // PostgreSQL may have committed the row although its answer was lost.
             bool? rowExists = await RowExistsAsync(newImage);
 
             if (rowExists == true)
             {
+                logger.LogWarning(exception, "Saving the picture {StorageKey} failed, but its row was saved", newImage.StorageKey);
+
                 return Result.Success();
             }
 

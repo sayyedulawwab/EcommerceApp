@@ -21,10 +21,10 @@ internal sealed class ReadFormBeforeBindingAttribute : Attribute, IAsyncResource
                 await request.ReadFormAsync(context.HttpContext.RequestAborted);
             }
             // A BadHttpRequestException carries its status, such as 413, and goes on to ExceptionHandler.
-            // Anything else means the form itself is broken.
+            // The rest is almost always a broken form, so the client gets a 400.
             catch (Exception exception) when (exception is InvalidDataException or IOException and not BadHttpRequestException)
             {
-                // Not only the client's fault: a full temporary folder is an IOException too. An InvalidDataException
+                // Logged because it can be the server's fault: a full temporary folder is an IOException too. An InvalidDataException
                 // quotes the body, so only its type is logged.
 #pragma warning disable S6667 // Passing an InvalidDataException would log what the client sent.
                 context.HttpContext.RequestServices.GetRequiredService<ILogger<ReadFormBeforeBindingAttribute>>().LogWarning(

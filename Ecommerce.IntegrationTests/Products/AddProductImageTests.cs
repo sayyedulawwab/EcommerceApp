@@ -182,7 +182,7 @@ public sealed class AddProductImageTests
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("Request.InvalidBody", await CodeAsync(response));
         Assert.Contains(logs.Entries, entry => entry.Level == LogLevel.Warning && entry.Message.StartsWith("Could not read the form", StringComparison.Ordinal));
-        Assert.DoesNotContain(logs.Entries, entry => entry.Message.Contains("secret-name", StringComparison.Ordinal));
+        Assert.DoesNotContain(logs.Entries, entry => $"{entry.Message} {entry.Exception}".Contains("secret-name", StringComparison.Ordinal));
     }
 
     [Fact]
