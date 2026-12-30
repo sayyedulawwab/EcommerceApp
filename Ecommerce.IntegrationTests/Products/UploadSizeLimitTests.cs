@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using Ecommerce.Application.Abstractions.Auth;
 using Ecommerce.Domain.Products;
 using Ecommerce.IntegrationTests.Helpers;
@@ -77,11 +78,12 @@ public sealed class UploadSizeLimitTests
 
         using HttpClient adminClient = CreateClient(factory, Roles.Admin);
 
+        // StringContent sends its length, so the server refuses the body before any of it is sent. PostAsJsonAsync
+        // doesn't, and the server closing the connection halfway can reach the client as an error, not a response.
+        using var body = new StringContent($$"""{"name":"{{new string('a', 30 * 1024 * 1024)}}","code":"BIG"}""", Encoding.UTF8, "application/json");
+
         // Act: Kestrel's own limit is about 28.6 MB.
-        HttpResponseMessage response = await adminClient.PostAsJsonAsync(
-            "/api/v1/categories",
-            new { name = new string('a', 30 * 1024 * 1024), code = "BIG" },
-            TestContext.Current.CancellationToken);
+        HttpResponseMessage response = await adminClient.PostAsync("/api/v1/categories", body, TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
