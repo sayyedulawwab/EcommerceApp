@@ -18,6 +18,9 @@ namespace Ecommerce.API.Controllers.Orders;
 [Authorize]
 public class OrdersController() : ControllerBase
 {
+    // The most items a quote takes are about 10 KB.
+    private const int MaxQuoteBodyInBytes = 64 * 1024;
+
     [MapToApiVersion(1)]
     [HttpPost]
     [ProducesResponseType(typeof(IdResponse), StatusCodes.Status201Created, "application/json")]
@@ -53,13 +56,16 @@ public class OrdersController() : ControllerBase
     }
 
     // A POST because the body holds a list. It changes nothing.
+    // Anyone can call it, and the item limit is checked after the whole body is read, so the body has a limit too.
     [AllowAnonymous]
     [MapToApiVersion(1)]
     [HttpPost("quote")]
+    [RequestSizeLimit(MaxQuoteBodyInBytes)]
     [ProducesResponseType(typeof(OrderQuoteResponse), StatusCodes.Status200OK, "application/json")]
     [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status401Unauthorized, "application/problem+json")]
     [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status403Forbidden, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status413PayloadTooLarge, "application/problem+json")]
     public async Task<IActionResult> GetOrderQuote([FromBody] GetOrderQuoteRequest request, IQueryHandler<GetOrderQuoteQuery, OrderQuoteResponse> handler, CancellationToken cancellationToken)
     {
         // A coupon needs a signed-in user, so codes can't be tried anonymously. Refused before any lookup:

@@ -51,6 +51,15 @@ public class GetOrderQuoteQueryValidatorTests
         ValidationAssert.HasSingleError(result, nameof(GetOrderQuoteQuery.Items));
     }
 
+    // Anyone can send a quote, so a long list of bad items must not become as long a list of errors.
+    [Fact]
+    public void Validate_Should_ReturnOneError_WhenThereAreTooManyBadItems()
+    {
+        List<OrderQuoteItem> items = [.. Enumerable.Range(0, OrderQuoteCalculator.MaxItems + 1).Select(_ => new OrderQuoteItem(Guid.Empty, 0))];
+
+        ValidationAssert.HasSingleError(Validator.Validate(CreateQuery() with { Items = items }), nameof(GetOrderQuoteQuery.Items));
+    }
+
     [Fact]
     public void Validate_Should_ReturnErrorForTheItem_WhenAnItemIsNull()
     {

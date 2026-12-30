@@ -23,7 +23,8 @@ Before you deploy a tag's code anywhere, upgrade the packages that the error nam
 - **Products:** add, edit, delete, get by id (with its specifications, pictures and reviews), and search with filtering (also by specification), sorting, paging and Redis caching (HybridCache: in-memory in front of Redis, cleared by tag), and the specification filters of a category with a count per value
 - **Product pictures:** up to 5 per product (JPEG, PNG or WebP, at most 5 MB), added and deleted by admins, readable by anyone
 - **Categories:** add, edit, delete, list, and get by id
-- **Orders:** place an order for the signed-in user (with an optional coupon), cancel it before payment, and list the user's own orders
+- **Orders:** ask what a cart costs in a market, place an order for the signed-in user (with an optional coupon), cancel it before payment, and list the user's own orders
+- **Shop settings:** each market's currency, delivery fee and payment methods, readable by anyone
 - **Reviews:** rate (1–5) and comment on a product
 - **Users:** register, log in and read the signed-in user's profile (bcrypt-hashed passwords, 15-minute JWT access tokens and rotating refresh tokens in HttpOnly cookies, a CSRF header check, per-IP sliding-window rate limits on `/auth`, emails stored lowercase)
 
@@ -201,6 +202,8 @@ A product has a price in Bangladeshi taka (`priceBdt`), in US dollars (`priceUsd
 
 The payment methods are `CashOnDelivery` and `Online`. No market offers `Online` yet, and an empty list means the market has no way to pay. The fees are in `appsettings.json` and can be changed with the environment variables `Shop__DeliveryFees__Bangladesh` and `Shop__DeliveryFees__International`, set on the API's process or container. A fee is 0 or more, with at most 2 decimal places; the API doesn't start with a missing or invalid one.
 
+Placing an order doesn't use these settings yet: it adds no delivery fee and takes no payment method. The quote below does add the fee.
+
 ### Categories
 
 | Method | Route                      | Description         |
@@ -267,7 +270,7 @@ POST /api/v1/orders/quote
 }
 ```
 
-The same product sent twice is added up into one line. A request holds at most 100 items. A line that can't be ordered is still listed, is left out of the totals, and is named in `problems` as `{ "code", "productId" }`: `NotFound`, `NotSoldInMarket` (no price in the market's currency) or `InsufficientStock`. A coupon that can't be used adds `CouponInvalid` with a null `productId`. When no line counts, the discount and the delivery fee are 0.
+The same product sent twice is added up into one line. A request holds at most 100 items, and its body at most 64 KB. A line that can't be ordered is still listed, is left out of the totals, and is named in `problems` as `{ "code", "productId" }`: `NotFound`, `NotSoldInMarket` (no price in the market's currency) or `InsufficientStock`. A coupon that can't be used adds `CouponInvalid` with a null `productId`. When no line counts, the discount and the delivery fee are 0.
 
 Placing an order doesn't use the quote's amounts yet: it takes the price described above and adds no delivery fee.
 

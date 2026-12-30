@@ -14,10 +14,11 @@ public class GetOrderQuoteQueryValidator : AbstractValidator<GetOrderQuoteQuery>
         RuleFor(c => c.Items)
             .Must(items => items is null || items.Count <= OrderQuoteCalculator.MaxItems)
             .WithMessage($"A quote can have at most {OrderQuoteCalculator.MaxItems} items.");
+        // Too many items get that one error, not one more for each of them.
         RuleForEach(c => c.Items).NotNull().ChildRules(item =>
         {
             item.RuleFor(i => i.ProductId).NotEmpty();
             item.RuleFor(i => i.Quantity).GreaterThan(0);
-        });
+        }).When(c => c.Items is null || c.Items.Count <= OrderQuoteCalculator.MaxItems);
     }
 }
