@@ -71,6 +71,11 @@ public sealed class OpenApiDocumentTests
             ["categoryId", "createdOnUtc", "description", "id", "name", "quantity", "reviews"],
             RequiredProperties(schemas.GetProperty("ProductResponse")));
 
+        // One product by ID also always sends its specifications, which the list doesn't have.
+        Assert.Equal(
+            ["categoryId", "createdOnUtc", "description", "id", "name", "quantity", "reviews", "specifications"],
+            RequiredProperties(schemas.GetProperty("ProductDetailResponse")));
+
         // A request must still send both prices, even as null.
         Assert.Superset(
             new HashSet<string?> { "priceBdt", "priceUsd" },

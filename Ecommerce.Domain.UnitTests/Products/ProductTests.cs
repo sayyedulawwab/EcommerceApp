@@ -40,12 +40,12 @@ public class ProductTests
     {
         Product product = CreateProduct(quantity: 10);
 
-        Product.Update(product, product.Name, product.Description, ProductPrices.Create(1500m, 20m).Value, 10, product.CategoryId, UtcNow);
+        Product.Update(product, product.Name, product.Description, ProductPrices.Create(1500m, 20m).Value, [], 10, product.CategoryId, UtcNow);
 
         Assert.Equal(1500m, product.PriceAmount);
         Assert.Equal(Currency.Bdt, product.PriceCurrency);
 
-        Product.Update(product, product.Name, product.Description, ProductPrices.Create(null, 20m).Value, 10, product.CategoryId, UtcNow);
+        Product.Update(product, product.Name, product.Description, ProductPrices.Create(null, 20m).Value, [], 10, product.CategoryId, UtcNow);
 
         Assert.Equal(20m, product.PriceAmount);
         Assert.Equal(Currency.Usd, product.PriceCurrency);
@@ -58,6 +58,7 @@ public class ProductTests
             ProductName.Create("Keyboard").Value,
             ProductDescription.Create("Mechanical keyboard").Value,
             ProductPrices.Create(null, 100m).Value,
+            [],
             -1,
             CategoryId.New(),
             UtcNow);
@@ -76,6 +77,7 @@ public class ProductTests
             ProductName.Create("Other").Value,
             product.Description,
             ProductPrices.Create(1500m, null).Value,
+            [],
             -1,
             product.CategoryId,
             UtcNow);
@@ -92,8 +94,70 @@ public class ProductTests
             ProductName.Create("Keyboard").Value,
             ProductDescription.Create("Mechanical keyboard").Value,
             ProductPrices.Create(null, 100m).Value,
+            [],
             quantity,
             CategoryId.New(),
             UtcNow).Value;
+    }
+
+    [Fact]
+    public void Create_Should_KeepTheSpecificationsInOrder_WhenThereAreTwenty()
+    {
+        List<ProductSpecification> specifications = Specifications(20);
+
+        Result<Product> result = CreateWith(specifications);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(specifications, result.Value.Specifications);
+    }
+
+    [Fact]
+    public void Create_Should_ReturnTooManySpecifications_WhenThereAreTwentyOne()
+    {
+        Result<Product> result = CreateWith(Specifications(21));
+
+        Assert.Equal(ProductErrors.TooManySpecifications, result.Error);
+    }
+
+    [Fact]
+    public void Create_Should_ReturnDuplicateSpecification_WhenTwoNamesDifferOnlyInCase()
+    {
+        Result<Product> result = CreateWith(
+        [
+            ProductSpecification.Create("Colour", "Red").Value,
+            ProductSpecification.Create(" colour ", "Blue").Value
+        ]);
+
+        Assert.Equal(ProductErrors.DuplicateSpecification, result.Error);
+    }
+
+    [Fact]
+    public void Update_Should_LeaveProductUnchanged_WhenTwoSpecificationNamesAreTheSame()
+    {
+        Product product = CreateProduct(quantity: 10);
+        ProductSpecification colour = ProductSpecification.Create("Colour", "Red").Value;
+
+        Result result = Product.Update(product, ProductName.Create("Other").Value, product.Description, ProductPrices.Create(null, 20m).Value, [colour, colour], 10, product.CategoryId, UtcNow);
+
+        Assert.Equal(ProductErrors.DuplicateSpecification, result.Error);
+        Assert.Equal("Keyboard", product.Name.Value);
+        Assert.Empty(product.Specifications);
+    }
+
+    private static List<ProductSpecification> Specifications(int count)
+    {
+        return [.. Enumerable.Range(1, count).Select(number => ProductSpecification.Create($"Name {number}", "Value").Value)];
+    }
+
+    private static Result<Product> CreateWith(IReadOnlyList<ProductSpecification> specifications)
+    {
+        return Product.Create(
+            ProductName.Create("Keyboard").Value,
+            ProductDescription.Create("Mechanical keyboard").Value,
+            ProductPrices.Create(null, 100m).Value,
+            specifications,
+            10,
+            CategoryId.New(),
+            UtcNow);
     }
 }

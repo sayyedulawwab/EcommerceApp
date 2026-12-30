@@ -20,7 +20,7 @@ Helpers/
 {Module}/
   {Action}Tests.cs                One class per endpoint/action, e.g. Products/AddProductTests.cs, Orders/PlaceOrderTests.cs
 Migrations/
-  {Migration}Tests.cs             A migration that changes existing data, run from the migration before it
+  {Migration}Tests.cs             A migration that changes existing data or fills a new column by default, run from the migration before it
 Storage/
   FileStorageContractTests.cs     What every IFileStorage must do; AzureFileStorageTests runs it against Azurite
   Storage{Startup,Unavailable}Tests.cs   Wrong or missing settings, and storage that is down
@@ -94,7 +94,7 @@ Rules:
 - Test names: **`{Action}_Should{Outcome}_When{Condition}`** (`AddProduct_ShouldReturnNotFound_WhenCategoryDoesNotExist`).
 - **Start every test with `await _factory.ResetDatabaseAsync();`**. The dev seed data and other tests' data must not leak in.
 - **AAA** comments in every test.
-- **Seed through domain factories** via `Helpers/{Entity}Data` builders (optional parameters with defaults) and `ExecuteScopeAsync` + `ApplicationDbContext`. Never use raw SQL inserts. Raw SQL is only for rows the current model can't write: the migration test seeds the previous schema (`Migrations/`, in a separate database), and `ProductData.Clear*Async` empties price columns.
+- **Seed through domain factories** via `Helpers/{Entity}Data` builders (optional parameters with defaults) and `ExecuteScopeAsync` + `ApplicationDbContext`. Never use raw SQL inserts. Raw SQL is only for rows the current model can't write: the migration test seeds the previous schema (`Migrations/`, in a separate database), `ProductData.Clear*Async` empties price columns, and `ProductData.InsertWithoutSpecificationsAsync` inserts as the previous release does.
 - In `Helpers/`, `Create(...)` returns the API's `{Verb}{Entity}Request` where one exists (`ProductData.Create(categoryId)` → `AddProductRequest`). Domain-entity builders get an explicit name (`ProductData.CreateProduct(categoryId, priceAmount, currencyCode)`). `CategoryData.Create` / `UserData.Create` return entities because those resources have no request in these tests.
 - **Endpoints that use the current user** (orders, reviews) need a real user because `orders.user_id` / `reviews.user_id` are FKs to `users`. Seed `UserData.Create()`, then call the API with `using HttpClient client = _factory.CreateClientForUser(user.Id.Value);`. `_factory.Client`'s fixed user is fine only for paths that fail before inserting (validation, 404).
 - Don't use `!` on values that `Assert.NotNull` already proved non-null; the analyzer flags it (S8969) and the build fails.

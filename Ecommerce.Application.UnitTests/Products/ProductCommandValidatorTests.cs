@@ -1,3 +1,4 @@
+using Ecommerce.Application.Products;
 using Ecommerce.Application.Products.AddProduct;
 using Ecommerce.Application.Products.EditProduct;
 using FluentValidation.Results;
@@ -94,6 +95,85 @@ public class ProductCommandValidatorTests
     {
         ValidationAssert.HasSingleError(AddValidator.Validate(ValidAddCommand with { CategoryId = Guid.Empty }), nameof(AddProductCommand.CategoryId));
         ValidationAssert.HasSingleError(EditValidator.Validate(ValidEditCommand with { CategoryId = Guid.Empty }), nameof(EditProductCommand.CategoryId));
+    }
+
+    [Fact]
+    public void Validate_Should_ReturnNoErrors_WhenTheSpecificationsAreAtTheLimits()
+    {
+        // Twenty items, and a name and a value that are at their limit once the spaces at both ends are removed.
+        List<ProductSpecificationItem> specifications =
+        [
+            new($" {new string('n', 40)} ", $" {new string('v', 100)} "),
+            .. Specifications(19)
+        ];
+
+        Assert.True(AddValidator.Validate(ValidAddCommand with { Specifications = specifications }).IsValid);
+        Assert.True(EditValidator.Validate(ValidEditCommand with { Specifications = specifications }).IsValid);
+    }
+
+    [Fact]
+    public void Validate_Should_ReturnNoErrors_WhenTheSpecificationsAreEmpty()
+    {
+        Assert.True(AddValidator.Validate(ValidAddCommand with { Specifications = [] }).IsValid);
+        Assert.True(EditValidator.Validate(ValidEditCommand with { Specifications = [] }).IsValid);
+    }
+
+    [Fact]
+    public void Validate_Should_ReturnError_WhenThereAreTwentyOneSpecifications()
+    {
+        AssertSpecificationError(Specifications(21), "Specifications");
+    }
+
+    [Theory]
+    [InlineData("Colour", "colour")]
+    [InlineData("Colour", " COLOUR ")]
+    public void Validate_Should_ReturnError_WhenTwoSpecificationNamesAreTheSame(string first, string second)
+    {
+        AssertSpecificationError([new(first, "Red"), new(second, "Blue")], "Specifications");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("  ")]
+    [InlineData("Ratio:")]
+    [InlineData("Col\0our")]
+    [InlineData("A name that is one character too long xyz")]
+    public void Validate_Should_ReturnError_WhenASpecificationNameIsInvalid(string? name)
+    {
+        AssertSpecificationError([new(name!, "Red")], "Specifications[0].Name");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("Re\0d")]
+    public void Validate_Should_ReturnError_WhenASpecificationValueIsInvalid(string? value)
+    {
+        AssertSpecificationError([new("Colour", value!)], "Specifications[0].Value");
+    }
+
+    [Fact]
+    public void Validate_Should_ReturnError_WhenASpecificationValueIsLongerThan100Characters()
+    {
+        AssertSpecificationError([new("Colour", new string('v', 101))], "Specifications[0].Value");
+    }
+
+    [Fact]
+    public void Validate_Should_ReturnError_WhenASpecificationIsNull()
+    {
+        AssertSpecificationError([new("Colour", "Red"), null!], "Specifications[1]");
+    }
+
+    private static List<ProductSpecificationItem> Specifications(int count)
+    {
+        return [.. Enumerable.Range(1, count).Select(number => new ProductSpecificationItem($"Name {number}", "Value"))];
+    }
+
+    private static void AssertSpecificationError(List<ProductSpecificationItem> specifications, string propertyName)
+    {
+        ValidationAssert.HasSingleError(AddValidator.Validate(ValidAddCommand with { Specifications = specifications }), propertyName);
+        ValidationAssert.HasSingleError(EditValidator.Validate(ValidEditCommand with { Specifications = specifications }), propertyName);
     }
 
     [Fact]

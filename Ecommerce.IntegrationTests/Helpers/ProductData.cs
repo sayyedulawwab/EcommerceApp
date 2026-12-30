@@ -27,7 +27,8 @@ internal static class ProductData
         CategoryId categoryId,
         decimal priceAmount = 99.99m,
         string currencyCode = "USD",
-        string name = "Mechanical Keyboard")
+        string name = "Mechanical Keyboard",
+        IReadOnlyList<ProductSpecification>? specifications = null)
     {
         // A product priced in one currency only, so an order for it uses that currency.
         Currency currency = Currency.FromCode(currencyCode).Value;
@@ -39,6 +40,7 @@ internal static class ProductData
             ProductName.Create(name).Value,
             ProductDescription.Create("RGB Mechanical Keyboard").Value,
             prices,
+            specifications ?? [],
             10,
             categoryId,
             DateTime.UtcNow).Value;
@@ -54,12 +56,23 @@ internal static class ProductData
             ProductName.Create(name).Value,
             ProductDescription.Create("RGB Mechanical Keyboard").Value,
             ProductPrices.Create(priceBdt, priceUsd).Value,
+            [],
             10,
             categoryId,
             DateTime.UtcNow).Value;
     }
 
-    // The three methods below write rows this release never writes itself, so only SQL can make them.
+    // The methods below write rows this release never writes itself, so only SQL can make them.
+
+    // An insert by the previous release, which doesn't know the specifications column.
+    public static Task InsertWithoutSpecificationsAsync(ApplicationDbContext db, ProductId id, CategoryId categoryId)
+    {
+        return db.Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO products (id, name, description, price_amount, price_currency, price_usd, quantity, category_id, created_on_utc)
+            VALUES ({id.Value}, 'Old keyboard', 'Added without specifications', 20, 'USD', 20, 1, {categoryId.Value}, now())
+            """);
+    }
 
     // A product the previous release added: the old columns are filled, the new ones are not.
     public static Task ClearNewPricesAsync(ApplicationDbContext db, ProductId id)

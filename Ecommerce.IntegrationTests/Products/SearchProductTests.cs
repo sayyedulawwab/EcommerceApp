@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Ecommerce.Application.Products;
 using Ecommerce.Domain.Categories;
 using Ecommerce.Domain.Products;
@@ -365,6 +366,27 @@ public sealed class SearchProductTests
         ProductResponse product = Assert.Single(result.Items);
         Assert.Null(product.PriceBdt);
         Assert.Equal(nullColumns == "new" ? null : 100m, product.PriceUsd);
+    }
+
+    [Fact]
+    public async Task SearchProduct_ShouldNotSendSpecifications_WhenTheProductHasThem()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        Category category = CategoryData.Create();
+        Product keyboard = ProductData.CreateProduct(category.Id, specifications: [ProductSpecification.Create("Colour", "Red").Value]);
+
+        await SeedAsync(category, keyboard);
+
+        using HttpClient client = _factory.CreateClient();
+
+        // Act
+        JsonElement page = await client.GetFromJsonAsync<JsonElement>(SearchUrl, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        JsonElement item = Assert.Single(page.GetProperty("items").EnumerateArray().ToList());
+        Assert.False(item.TryGetProperty("specifications", out _));
     }
 
     [Fact]

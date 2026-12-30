@@ -15,6 +15,7 @@ Abstractions/
 Exceptions/    ConcurrencyException
 {Module}/
   {Entity}Response.cs            shared response at module root
+  ProductSpecificationItem.cs    input shared by add and edit, with its validator and list rules (Products)
   {Verb}{Entity}/                one folder per operation
     {Verb}{Entity}Command.cs | {Name}Query.cs
     {...}Handler.cs
@@ -60,12 +61,12 @@ Controllers inject the closed handler interface directly (`ICommandHandler<AddPr
 **Positional records**, one per file, carrying **primitives only** (`Guid`, `string`, `decimal`, `int`, nullable for optional filters). Never use domain types.
 
 ```csharp
-public record AddProductCommand(string Name, string Description, decimal? PriceBdt, decimal? PriceUsd, int Quantity, Guid CategoryId) : ICommand<Guid>;
+public record AddProductCommand(string Name, string Description, decimal? PriceBdt, decimal? PriceUsd, int Quantity, Guid CategoryId, List<ProductSpecificationItem>? Specifications = null) : ICommand<Guid>;
 public record EditCategoryCommand(Guid Id, string Name, string Code) : ICommand<Guid>;
 public record DeleteCategoryCommand(Guid Id) : ICommand<Guid>;
 
 public record GetCategoriesQuery() : IQuery<IReadOnlyList<CategoryResponse>>;
-public record GetProductByIdQuery(Guid Id) : IQuery<ProductResponse>;
+public record GetProductByIdQuery(Guid Id) : IQuery<ProductDetailResponse>;
 public record SearchProductQuery(Guid? CategoryId, decimal? MinPrice, decimal? MaxPrice, string? Keyword,
     int Page, int PageSize, string? SortColumn, string? SortOrder, string? Market) : IQuery<PagedList<ProductResponse>>;
 
@@ -75,7 +76,7 @@ public record PlaceOrderCommand(Guid UserId, List<OrderStockItem> OrderStockItem
 ```
 
 - **Write commands return `Guid`**: the affected entity's id (create, edit and delete alike).
-- List queries return `IReadOnlyList<{Entity}Response>`. Single-item queries return `{Entity}Response`. Paged queries return `PagedList<{Entity}Response>`.
+- List queries return `IReadOnlyList<{Entity}Response>`. Single-item queries return `{Entity}Response`, or `{Entity}DetailResponse` when one item has more fields than the list (`ProductDetailResponse` adds `specifications`). Paged queries return `PagedList<{Entity}Response>`.
 - The acting user is a command field (`Guid UserId`) supplied by the controller from JWT claims.
 - Login is a command (`LoginUserCommand : ICommand<AuthTokensResponse>`) because it stores a refresh token (and may rehash the password). Queries stay read-only.
 
@@ -165,6 +166,7 @@ public class AddProductCommandValidator : AbstractValidator<AddProductCommand>
 - **Every command has a validator, and a query that takes user input gets one too** (`SearchProductQueryValidator`: sort column whitelist, page size at most 100).
 - **Every command has a validator.** String fields get `.MaximumLength(...)` matching their column (names/codes/emails 200, descriptions 2000), prices get `.GreaterThan(0)` and `.PrecisionScale(...)` matching `decimal(18, 2)`, and stock quantities get `.GreaterThanOrEqualTo(0)`. The value objects check the same rules again, so the validator is for early, per-field feedback, not the only guard.
 - Collections: `RuleFor(c => c.Items).NotEmpty();` plus `RuleForEach(c => c.Items).NotNull().ChildRules(item => { item.RuleFor(i => i.Quantity).GreaterThan(0); });` (see `PlaceOrderCommandValidator`). `NotNull()` is needed: the JSON reader accepts `null` as a list item, and `ChildRules` skips it.
+- A list that two commands take has its rules in one place: the specifications use `ValidSpecifications()` (the whole list) and `ProductSpecificationItemValidator` (each item) from `Products/`.
 - **An error carries the name the client sent.** When a command's property is named differently from the request's (`ExpiresOnUtc` and `ExpiresOn`), end the rule with `.OverridePropertyName("ExpiresOn")`. A request that can't be bound already uses the request's name, so a client sees one name per field.
 - On failure the decorator returns `ValidationError` (400). Its `Errors` contains `Error.BadRequest(PropertyName, ErrorMessage)` per failure, and the handler is never called.
 

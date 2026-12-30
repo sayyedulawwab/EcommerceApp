@@ -241,6 +241,13 @@ namespace Ecommerce.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("quantity");
 
+                    b.Property<string>("Specifications")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("specifications")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
                     b.Property<DateTime?>("UpdatedOnUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_on_utc");
@@ -262,6 +269,12 @@ namespace Ecommerce.Infrastructure.Migrations
 
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Name"), "gin");
                     NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Name"), new[] { "gin_trgm_ops" });
+
+                    b.HasIndex("Specifications")
+                        .HasDatabaseName("ix_products_specifications");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Specifications"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Specifications"), new[] { "jsonb_path_ops" });
 
                     b.ToTable("products", (string)null);
                 });

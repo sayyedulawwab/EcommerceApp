@@ -20,7 +20,7 @@ Before you deploy a tag's code anywhere, upgrade the packages that the error nam
 
 ## Features
 
-- **Products:** add, edit, delete, get by id (with its reviews), and search with filtering, sorting, paging and Redis caching (HybridCache: in-memory in front of Redis, cleared by tag)
+- **Products:** add, edit, delete, get by id (with its specifications and reviews), and search with filtering, sorting, paging and Redis caching (HybridCache: in-memory in front of Redis, cleared by tag)
 - **Categories:** add, edit, delete, list, and get by id
 - **Orders:** place an order for the signed-in user (with an optional coupon), cancel it before payment, and list the user's own orders
 - **Reviews:** rate (1–5) and comment on a product
@@ -142,7 +142,7 @@ The tokens are in `HttpOnly` cookies that page scripts can't read, so this is ho
 | Method | Route                    | Description                                                    |
 | ------ | ------------------------ | -------------------------------------------------------------- |
 | GET    | `/api/v1/products`       | Search products (paged)                                         |
-| GET    | `/api/v1/products/{id}`  | Get a product with its reviews                                  |
+| GET    | `/api/v1/products/{id}`  | Get a product with its specifications and reviews               |
 | POST   | `/api/v1/products` 🛡️    | Add a product                                                   |
 | PUT    | `/api/v1/products/{id}` 🛡️ | Edit a product                                                |
 | DELETE | `/api/v1/products/{id}` 🛡️ | Delete a product (409 if it has been ordered)                 |
@@ -159,9 +159,15 @@ POST /api/v1/products
   "priceBdt": 120000,
   "priceUsd": 1099.99,
   "quantity": 50,
-  "categoryId": "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+  "categoryId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "specifications": [
+    { "name": "Memory", "value": "16 GB" },
+    { "name": "Screen", "value": "14 inch" }
+  ]
 }
 ```
+
+`specifications` is optional: up to 20 `name` and `value` pairs of text, returned by `GET /api/v1/products/{id}` in the order given (the list doesn't carry them). A name is at most 40 characters without a colon, a value at most 100, spaces at both ends are removed, and a product can't have the same name twice (ignoring case). `PUT` replaces the list, so leaving it out empties it.
 
 A product has a price in Bangladeshi taka (`priceBdt`), in US dollars (`priceUsd`), or both. Adding and editing need both fields in the body, and `null` means no price in that currency. At least one must be set, greater than 0, with at most 2 decimal places.
 

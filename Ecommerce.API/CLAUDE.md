@@ -124,7 +124,8 @@ Every failure is an RFC 9457 problem (`application/problem+json`) of type `ApiPr
   ```
   On a nullable property `[JsonRequired]` means the field must be sent, though it may be `null` (the two product prices).
 - Search/filter requests bind with `[FromQuery]` and use nullable properties for optional filters (`SearchProductRequest`).
-- Nested line items are a second record in the same file (`PlaceOrderProductRequest` inside `PlaceOrderRequest.cs`).
+- Nested line items are a second record in the same file (`PlaceOrderProductRequest` inside `PlaceOrderRequest.cs`). A record that two requests share has its own file (`ProductSpecificationRequest`).
+- The products' `specifications` list is optional: left out or `null` saves an empty list, also on PUT. The controller passes a `null` item through for the validator to reject.
 - JSON numbers must be sent as numbers: `"quantity": "5"` is a 400. `NumberHandling = Strict` is set in both the MVC and the HTTP `JsonOptions` (`DependencyInjection.cs`), because controllers read one and the OpenAPI generator the other.
 
 ---

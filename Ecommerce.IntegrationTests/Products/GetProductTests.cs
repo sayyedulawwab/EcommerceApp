@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using System.Text.Json;
 using Ecommerce.Application.Products;
 using Ecommerce.Domain.Categories;
 using Ecommerce.Domain.Products;
@@ -81,6 +82,32 @@ public sealed class GetProductTests
         Assert.NotNull(product);
         Assert.Null(product.PriceBdt);
         Assert.Equal(100m, product.PriceUsd);
+    }
+
+    [Fact]
+    public async Task GetProduct_ShouldReturnNoSpecifications_WhenThePreviousReleaseAddedTheProduct()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        Category category = CategoryData.Create();
+        var id = ProductId.New();
+
+        await SeedAsync(category);
+        await _factory.ExecuteScopeAsync(sp =>
+            ProductData.InsertWithoutSpecificationsAsync(sp.GetRequiredService<ApplicationDbContext>(), id, category.Id));
+
+        using HttpClient client = _factory.CreateClient();
+
+        // Act
+        HttpResponseMessage response = await client.GetAsync($"/api/v1/products/{id.Value}", cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        JsonElement product = await response.Content.ReadFromJsonAsync<JsonElement>(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.Equal("[]", product.GetProperty("specifications").GetRawText());
     }
 
     private Task SeedAsync(params object[] entities)

@@ -30,7 +30,7 @@ public class ProductsController() : ControllerBase
     [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status404NotFound, "application/problem+json")]
     public async Task<IActionResult> AddProduct(AddProductRequest request, ICommandHandler<AddProductCommand, Guid> handler, CancellationToken cancellationToken)
     {
-        var command = new AddProductCommand(request.Name, request.Description, request.PriceBdt, request.PriceUsd, request.Quantity, request.CategoryId);
+        var command = new AddProductCommand(request.Name, request.Description, request.PriceBdt, request.PriceUsd, request.Quantity, request.CategoryId, ToSpecificationItems(request.Specifications));
 
         Result<Guid> result = await handler.HandleAsync(command, cancellationToken);
 
@@ -45,14 +45,14 @@ public class ProductsController() : ControllerBase
     [AllowAnonymous]
     [MapToApiVersion(1)]
     [HttpGet("{id}")]
-    [ProducesResponseType(typeof(ProductResponse), StatusCodes.Status200OK, "application/json")]
+    [ProducesResponseType(typeof(ProductDetailResponse), StatusCodes.Status200OK, "application/json")]
     [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status404NotFound, "application/problem+json")]
-    public async Task<IActionResult> GetProduct(Guid id, IQueryHandler<GetProductByIdQuery, ProductResponse> handler, CancellationToken cancellationToken)
+    public async Task<IActionResult> GetProduct(Guid id, IQueryHandler<GetProductByIdQuery, ProductDetailResponse> handler, CancellationToken cancellationToken)
     {
         var query = new GetProductByIdQuery(id);
 
-        Result<ProductResponse> result = await handler.HandleAsync(query, cancellationToken);
+        Result<ProductDetailResponse> result = await handler.HandleAsync(query, cancellationToken);
 
         if (result.IsFailure)
         {
@@ -92,7 +92,7 @@ public class ProductsController() : ControllerBase
     [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status409Conflict, "application/problem+json")]
     public async Task<IActionResult> EditProduct(Guid id, EditProductRequest request, ICommandHandler<EditProductCommand, Guid> handler, CancellationToken cancellationToken)
     {
-        var command = new EditProductCommand(id, request.Name, request.Description, request.PriceBdt, request.PriceUsd, request.Quantity, request.CategoryId);
+        var command = new EditProductCommand(id, request.Name, request.Description, request.PriceBdt, request.PriceUsd, request.Quantity, request.CategoryId, ToSpecificationItems(request.Specifications));
 
         Result<Guid> result = await handler.HandleAsync(command, cancellationToken);
 
@@ -125,5 +125,11 @@ public class ProductsController() : ControllerBase
         }
 
         return Ok(new IdResponse(result.Value));
+    }
+
+    // The JSON reader accepts null as a list item, whatever the type says. The validator rejects it.
+    private static List<ProductSpecificationItem>? ToSpecificationItems(List<ProductSpecificationRequest>? specifications)
+    {
+        return specifications?.Select(item => item is null ? null! : new ProductSpecificationItem(item.Name, item.Value)).ToList();
     }
 }
