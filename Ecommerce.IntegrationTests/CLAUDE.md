@@ -16,6 +16,7 @@ Infrastructure/
   FakeEmailService.cs             Records sent emails (SentEmail: To, Subject, Body)
   TestAuthenticationHandler.cs    "Test" scheme: user id from X-Test-User-Id (else a fixed id), admin role from its role header
   HookedFileStorage.cs            The real file storage with a hook after each save, a replaceable save result and deletes that can fail
+  FailingSaves.cs                 EF interceptor: a save that fails before or after its commit, and a database that stays away
 Helpers/
   {Entity}Data.cs                 Static builders with defaults: CategoryData, UserData, ProductData, CouponData, OrderData
   ImageData.cs, ProductImageSetup.cs   Picture files and uploads; a product to add them to, its rows and stored files

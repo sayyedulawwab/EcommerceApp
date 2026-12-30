@@ -24,6 +24,15 @@ internal sealed class ReadFormBeforeBindingAttribute : Attribute, IAsyncResource
             // Anything else means the form itself is broken.
             catch (Exception exception) when (exception is InvalidDataException or IOException and not BadHttpRequestException)
             {
+                // Not only the client's fault: a full temporary folder is an IOException too. An InvalidDataException
+                // quotes the body, so only its type is logged.
+#pragma warning disable S6667 // Passing an InvalidDataException would log what the client sent.
+                context.HttpContext.RequestServices.GetRequiredService<ILogger<ReadFormBeforeBindingAttribute>>().LogWarning(
+                    exception is IOException ? exception : null,
+                    "Could not read the form of a request: {ExceptionType}",
+                    exception.GetType().Name);
+#pragma warning restore S6667
+
                 context.Result = RequestErrors.InvalidBody.ToActionResult();
 
                 return;

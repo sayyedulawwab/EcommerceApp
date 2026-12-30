@@ -17,14 +17,14 @@ internal static class ProductImageFiles
 
             if (result.IsFailure)
             {
-                logger.LogWarning("Could not delete the file {StorageKey}: {ErrorCode}. It stays in storage", key, result.Error.Name);
+                logger.LogWarning("Could not delete the file {StorageKey}: {ErrorCode}. It may still be in storage", key, result.Error.Name);
             }
         }
 #pragma warning disable CA1031 // Whatever went wrong, the request has already done its work.
         catch (Exception exception)
 #pragma warning restore CA1031
         {
-            logger.LogWarning(exception, "Could not delete the file {StorageKey}. It stays in storage", key);
+            logger.LogWarning(exception, "Could not delete the file {StorageKey}. It may still be in storage", key);
         }
     }
 }

@@ -157,17 +157,22 @@ public sealed class AddProductImageTests
         Assert.Empty(await ProductImageSetup.FilesAsync(_factory, product));
     }
 
-    [Fact]
-    public async Task AddProductImage_ShouldReturnBadRequest_WhenTheFormIsBroken()
+    [Theory]
+    [InlineData("--x\r\nContent-Disposition: form-data; name=\"file\"")]
+    [InlineData("--x\r\nsecret-name.png\r\n\r\n")]
+    public async Task AddProductImage_ShouldReturnBadRequestAndLogWhy_WhenTheFormIsBroken(string body)
     {
         // Arrange
         await _factory.ResetDatabaseAsync();
 
+        (WebApplicationFactory<Program> factory, _, CapturingLoggerProvider logs) = await CreateHookedFactoryAsync();
+        await using WebApplicationFactory<Program> host = factory;
+
         Product product = await ProductImageSetup.SeedProductAsync(_factory);
 
-        using HttpClient adminClient = _factory.CreateAdminClient();
+        using HttpClient adminClient = CreateAdminClient(host);
 
-        using var content = new StringContent("--x\r\nContent-Disposition: form-data; name=\"file\"");
+        using var content = new StringContent(body);
         content.Headers.ContentType = MediaTypeHeaderValue.Parse("multipart/form-data; boundary=x");
 
         // Act
@@ -176,6 +181,8 @@ public sealed class AddProductImageTests
         // Assert
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal("Request.InvalidBody", await CodeAsync(response));
+        Assert.Contains(logs.Entries, entry => entry.Level == LogLevel.Warning && entry.Message.StartsWith("Could not read the form", StringComparison.Ordinal));
+        Assert.DoesNotContain(logs.Entries, entry => entry.Message.Contains("secret-name", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -387,6 +394,88 @@ public sealed class AddProductImageTests
     }
 
     [Fact]
+    public async Task AddProductImage_ShouldSucceed_WhenTheRowIsCommittedButTheAnswerIsLost()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        var saves = new FailingSaves { Commits = true };
+
+        (WebApplicationFactory<Program> factory, _, _) = await CreateHookedFactoryAsync(saves);
+        await using WebApplicationFactory<Program> host = factory;
+
+        Product product = await ProductImageSetup.SeedProductAsync(_factory);
+
+        using HttpClient adminClient = CreateAdminClient(host);
+
+        saves.Fails = true;
+
+        // Act
+        HttpResponseMessage response = await ImageData.UploadAsync(adminClient, product.Id.Value, ImageData.Png());
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        ProductImage image = Assert.Single(await ProductImageSetup.ImagesAsync(_factory, product));
+
+        Assert.Equal(image.StorageKey, Assert.Single(await ProductImageSetup.FilesAsync(_factory, product)));
+    }
+
+    [Fact]
+    public async Task AddProductImage_ShouldDeleteTheFile_WhenSavingTheRowFailsAndThereIsNoRow()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        var saves = new FailingSaves();
+
+        (WebApplicationFactory<Program> factory, _, _) = await CreateHookedFactoryAsync(saves);
+        await using WebApplicationFactory<Program> host = factory;
+
+        Product product = await ProductImageSetup.SeedProductAsync(_factory);
+
+        using HttpClient adminClient = CreateAdminClient(host);
+
+        saves.Fails = true;
+
+        // Act
+        HttpResponseMessage response = await ImageData.UploadAsync(adminClient, product.Id.Value, ImageData.Png());
+
+        // Assert
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Empty(await ProductImageSetup.ImagesAsync(_factory, product));
+        Assert.Empty(await ProductImageSetup.FilesAsync(_factory, product));
+    }
+
+    [Fact]
+    public async Task AddProductImage_ShouldKeepTheFileAndLogTheKey_WhenTheDatabaseCannotSayWhetherTheRowWasSaved()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        var saves = new FailingSaves { Commits = true, StaysDown = true };
+
+        (WebApplicationFactory<Program> factory, _, CapturingLoggerProvider logs) = await CreateHookedFactoryAsync(saves);
+        await using WebApplicationFactory<Program> host = factory;
+
+        Product product = await ProductImageSetup.SeedProductAsync(_factory);
+
+        using HttpClient adminClient = CreateAdminClient(host);
+
+        saves.Fails = true;
+
+        // Act
+        HttpResponseMessage response = await ImageData.UploadAsync(adminClient, product.Id.Value, ImageData.Png());
+
+        // Assert
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+
+        string key = Assert.Single(await ProductImageSetup.FilesAsync(_factory, product));
+
+        Assert.Contains(logs.Entries, entry => entry.Level == LogLevel.Warning && entry.Message.Contains(key, StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task AddProductImage_ShouldLogTheKey_WhenTheFileCannotBeDeletedAfterAFailedSave()
     {
         // Arrange
@@ -484,7 +573,7 @@ public sealed class AddProductImageTests
     }
 
     // A started host whose file storage is the real one with hooks.
-    private async Task<(WebApplicationFactory<Program> Factory, HookedFileStorage Storage, CapturingLoggerProvider Logs)> CreateHookedFactoryAsync()
+    private async Task<(WebApplicationFactory<Program> Factory, HookedFileStorage Storage, CapturingLoggerProvider Logs)> CreateHookedFactoryAsync(FailingSaves? saves = null)
     {
         var storage = new HookedFileStorage(_factory.Services.GetRequiredService<IFileStorage>());
         var logs = new CapturingLoggerProvider();
@@ -492,7 +581,15 @@ public sealed class AddProductImageTests
         WebApplicationFactory<Program> factory = _factory.WithWebHostBuilder(builder =>
         {
             builder.ConfigureLogging(logging => logging.AddProvider(logs));
-            builder.ConfigureTestServices(services => services.AddSingleton<IFileStorage>(storage));
+            builder.ConfigureTestServices(services =>
+            {
+                services.AddSingleton<IFileStorage>(storage);
+
+                if (saves is not null)
+                {
+                    services.ConfigureDbContext<ApplicationDbContext>(options => options.AddInterceptors(saves));
+                }
+            });
         });
 
         // Starting a host seeds development data into an empty database: start it, then reset.
