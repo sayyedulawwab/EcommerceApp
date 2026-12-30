@@ -17,6 +17,7 @@
 
 		<PackageReference Include="Respawn" />
 
+		<PackageReference Include="Testcontainers.Azurite" />
 		<PackageReference Include="Testcontainers.PostgreSql" />
 		<PackageReference Include="Testcontainers.Redis" />
 

@@ -14,6 +14,7 @@ Emails/                     EmailService (stub, no-op)
 Health/                     DatabaseHealthCheck, RedisHealthCheck (behind GET /health)
 Migrations/                 EF generated code: never hand-edit
 Repositories/               Dapper query repositories ({Entity}QueryRepository)
+Storage/                    AzureBlobFileStorage, UnavailableFileStorage, StorageStartup, StorageOptions (+ Setup, Validator)
 DependencyInjection.cs      AddInfrastructure(services, configuration)
 ```
 
@@ -158,6 +159,19 @@ internal sealed class ProductQueryRepository(NpgsqlDataSource dataSource) : IPro
 | `I{Entity}QueryRepository` → `{Entity}QueryRepository` | Scoped | Registered explicitly, one line each                     |
 | `NpgsqlDataSource`                       | Singleton  | Owns the pool; `OpenConnectionAsync` for Dapper           |
 | `IJwtService`, `IAuthService`                     | Singleton  |                                                          |
+| `IFileStorage`                                    | Singleton  | `AzureBlobFileStorage` or `UnavailableFileStorage`, by `Storage:Provider` |
+| `BlobContainerClient`                             | Singleton  | `Storage:Azure:*`; resolved only when the provider is `Azure` |
+
+---
+
+## File storage
+
+- Handlers take `IFileStorage`. A missing key on read is `FileStorageErrors.NotFound`; storage that can't be reached is `FileStorageErrors.Unavailable` (503). A cancelled call throws, and so does any other refusal (a wrong key, or a missing container on save and read): that is a setup mistake. Deleting succeeds when there is nothing to delete, also when the container is missing.
+- `Storage:Provider` is `Azure` or empty. Empty: the app starts, logs one warning, and every call answers unavailable. An unknown value, or `Azure` without `Storage:Azure:ConnectionString` and `Storage:Azure:Container`, stops the start (`StorageOptionsValidator`).
+- The Azure client tries twice, with a 3 s network timeout. The timeout covers sending a whole upload, so a 5 MB file needs at least 1.7 MB/s to the storage.
+- `StorageStartup` creates the container **in Development only**. Elsewhere it is created with the storage account.
+- There is no health check for storage: `/health` stays `Healthy` while it is down.
+- A new provider implements `IFileStorage` and gets a subclass of `FileStorageContractTests` in the integration tests.
 
 ---
 

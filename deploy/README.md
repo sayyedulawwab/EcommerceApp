@@ -25,7 +25,7 @@ On GitHub, protect `main`: require a pull request and the `build-and-test` check
 | Piece | From | Where |
 |---|---|---|
 | Traefik + a read-only Docker socket proxy | `deploy/edge/` | `/opt/edge`, ports 80 (redirects) and 443 |
-| PostgreSQL, Redis, OpenTelemetry collector, Loki, Tempo, Prometheus, Grafana | `infra.compose.yml` | `/opt/ecommerce/infra`, shared by both environments |
+| PostgreSQL, Redis, OpenTelemetry collector, Loki, Tempo, Prometheus, Grafana (and Azurite, a development emulator that neither environment uses) | `infra.compose.yml` | `/opt/ecommerce/infra`, shared by both environments |
 | The API, per environment | `deploy/app.compose.yml` | `/opt/ecommerce/<env>/releases/<time>_<tag>/`, `current` points at the running one |
 
 Both environments share PostgreSQL (a database each: `POSTGRES_DB`) and Redis (a database number each: `REDIS_DATABASE`, so their caches never mix). Traefik routes by hostname (`PUBLIC_HOST`) and only sends traffic to a container whose healthcheck (`GET /health` returns 200) passes. That needs PostgreSQL; a Redis outage only makes `/health` say `Degraded` (still 200), because the API can serve from the database without its cache, so containers keep their traffic. The API trusts `X-Forwarded-For` only from Traefik's fixed address, `172.29.0.2`.

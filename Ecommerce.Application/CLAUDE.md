@@ -11,6 +11,7 @@ Abstractions/
   Data/        IApplicationDbContext (DbSets + SaveChangesAsync)
   Emails/      IEmailService
   Messaging/   ICommand, ICommand<T>, IQuery<T>, ICommandHandler<...>, IQueryHandler<...>
+  Storage/     IFileStorage (save, open for reading, delete), StoredFile, FileStorageErrors
 Exceptions/    ConcurrencyException
 {Module}/
   {Entity}Response.cs            shared response at module root

@@ -17,6 +17,7 @@ paths:
 | Redis + `HybridCache`                   | Query result caching: in-memory (L1) in front of Redis (L2), cleared by tag |
 | JWT Bearer (`JsonWebTokenHandler`)       | Auth for a browser frontend; 15-minute access token + rotating refresh token, both only in HttpOnly `Secure` `SameSite=Strict` cookies (never the body or an `Authorization` header), plus a required `X-CSRF: 1` header on writes; `[Authorize]` on controllers, `[Authorize(Roles = Roles.Admin)]` on admin writes |
 | BCrypt.Net-Next                         | Password hashing (bcrypt, work factor 12)                      |
+| Azure.Storage.Blobs                     | File storage behind `IFileStorage` (Azurite locally)           |
 | Microsoft.AspNetCore.RateLimiting       | Per-IP sliding-window limits on the `/auth` endpoints                |
 | Asp.Versioning                          | URL segment only (`/api/v1/...`)                               |
 | Microsoft.AspNetCore.OpenApi            | The OpenAPI document at `/openapi/v1.json` (Development only)  |
@@ -25,7 +26,7 @@ paths:
 | OpenTelemetry                           | Logs/traces/metrics → OTLP collector → Loki/Tempo/Prometheus → Grafana |
 | Bogus                                   | Development data seeding (`DataSeeder`)                        |
 | SonarAnalyzer.CSharp                    | Static analysis (warnings are errors)                          |
-| Testcontainers, Respawn, WebApplicationFactory | Integration tests against real PostgreSQL and Redis     |
+| Testcontainers, Respawn, WebApplicationFactory | Integration tests against real PostgreSQL, Redis and Azurite |
 | ArchUnitNET                             | Architecture tests: layer dependency rules                     |
 
 ## Layer responsibilities
@@ -115,7 +116,7 @@ Defined in `Ecommerce.Domain/Abstractions/`:
 - `Result<T>` has an **implicit conversion from `T`**, so handlers `return category.Id.Value;` and `return categoryResponse;`.
 - Failures: `return Result.Failure<Guid>(CategoryErrors.NotFound);`
 - `Error(string Name, string Description, HttpStatusCode Code)` is a record. `Code` is `System.Net.HttpStatusCode`; there is no custom status enum. Use the `Error.BadRequest/Unauthorized/NotFound/Conflict/InternalServerError(name, description)` factories, or (preferred) a `static readonly Error` on `{Entity}Errors`.
-- Status codes in use: `BadRequest` (400), `Unauthorized` (401), `Forbidden` (403), `NotFound` (404), `Conflict` (409), `TooManyRequests` (429), `InternalServerError` (500). `RequestEntityTooLarge` (413) and `ServiceUnavailable` (503) are mapped too.
+- Status codes in use: `BadRequest` (400), `Unauthorized` (401), `Forbidden` (403), `NotFound` (404), `Conflict` (409), `TooManyRequests` (429), `InternalServerError` (500), `ServiceUnavailable` (503, `FileStorageErrors.Unavailable`). `RequestEntityTooLarge` (413) is mapped too.
 - `ValidationError : Error` (400) carries `Error[] Errors`, one per failed property.
 
 Rules:

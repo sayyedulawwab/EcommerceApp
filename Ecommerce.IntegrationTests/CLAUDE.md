@@ -1,10 +1,10 @@
 # Ecommerce.IntegrationTests — Conventions
 
-End-to-end tests over **real HTTP** against the full API host (`WebApplicationFactory<Program>`) and **real PostgreSQL and Redis** containers (Testcontainers). The database is reset between tests with Respawn.
+End-to-end tests over **real HTTP** against the full API host (`WebApplicationFactory<Program>`) and **real PostgreSQL, Redis and Azurite** containers (Testcontainers). The database is reset between tests with Respawn.
 
 - xUnit (`Xunit` is a global using), default **`Assert.*` only**. There is no mocking library; real implementations are used except for the overrides below.
 - **Docker must be running.** Run: `dotnet test Ecommerce.IntegrationTests/Ecommerce.IntegrationTests.csproj`.
-- One `IntegrationTestFactory` is shared by the whole run (`[assembly: AssemblyFixture]` in `Infrastructure/AssemblySetup.cs`): one PostgreSQL container, one Redis container and one API host. The tests share that state, so they run one at a time (`CollectionBehavior.CollectionPerAssembly`).
+- One `IntegrationTestFactory` is shared by the whole run (`[assembly: AssemblyFixture]` in `Infrastructure/AssemblySetup.cs`): one PostgreSQL container, one Redis container, one Azurite container and one API host. The tests share that state, so they run one at a time (`CollectionBehavior.CollectionPerAssembly`).
 
 ## Layout
 
@@ -21,12 +21,16 @@ Helpers/
   {Action}Tests.cs                One class per endpoint/action, e.g. Products/AddProductTests.cs, Orders/PlaceOrderTests.cs
 Migrations/
   {Migration}Tests.cs             A migration that changes existing data, run from the migration before it
+Storage/
+  FileStorageContractTests.cs     What every IFileStorage must do; AzureFileStorageTests runs it against Azurite
+  Storage{Startup,Unavailable}Tests.cs   Wrong or missing settings, and storage that is down
 ```
 
 ## What `IntegrationTestFactory` sets up
 
 - A `postgres:18.6` container. `ConnectionStrings:Database` is overridden to point at it, and `ApplicationDbContext` and `NpgsqlDataSource` are re-registered against it.
 - A `redis:8.10.3` container (the image `infra.compose.yml` runs). `ConnectionStrings:Redis` points at it, so caching runs against real Redis. `ResetDatabaseAsync()` flushes it along with the database, so a cached result from an earlier test can't hide newly seeded rows. The factory turns off HybridCache's in-memory layer (`HybridCacheEntryFlags.DisableLocalCache`), so Redis is the only cache and the flush clears everything. `IEmailService` is replaced by `FakeEmailService` (`_factory.Emails`), which records each email so tests can assert what a domain event handler sent. `ResetDatabaseAsync()` clears it. Seeding a user raises its welcome email, so call `_factory.Emails.Clear()` after seeding when a test checks a later email.
+- An Azurite container (the image `infra.compose.yml` runs), with `Storage:Provider` `Azure` pointing at it. `ResetDatabaseAsync()` doesn't empty it, so each storage test uses its own key.
 - Authentication keeps the real JwtBearer scheme and adds the `Test` scheme behind a policy scheme (`TestOrBearer`). A request with `Authorization: Test` goes to `TestAuthenticationHandler`; anything else goes to JwtBearer, which reads the token only from the `__Host-access_token` cookie, so 401s and token validation are real.
 - Clients use `https://localhost` (the auth cookies are `Secure`) and send `X-CSRF: 1` (`ConfigureClient`), as the browser frontend must. `CsrfHeaderTests` removes the header.
 - In the `Test` scheme, `ClaimTypes.NameIdentifier` is the `X-Test-User-Id` header value if present, otherwise `TestAuthenticationHandler.UserId` (`11111111-1111-1111-1111-111111111111`, which doesn't exist in `users`).

@@ -1,6 +1,7 @@
 ﻿using Ecommerce.Application.Abstractions.Auth;
 using Ecommerce.Application.Abstractions.Data;
 using Ecommerce.Application.Abstractions.Emails;
+using Ecommerce.Application.Abstractions.Storage;
 using Ecommerce.Application.Products;
 using Ecommerce.Domain.Abstractions;
 using Ecommerce.Infrastructure.Auth;
@@ -8,6 +9,7 @@ using Ecommerce.Infrastructure.DomainEvents;
 using Ecommerce.Infrastructure.Emails;
 using Ecommerce.Infrastructure.Health;
 using Ecommerce.Infrastructure.Repositories;
+using Ecommerce.Infrastructure.Storage;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
@@ -56,12 +58,14 @@ public static class DependencyInjection
 
         AddPersistence(services, configuration);
         AddAuthentication(services);
+        AddFileStorage(services);
 
         // Status only: the endpoint is anonymous, so it never reports details or exceptions.
         // Without Redis the API still answers correctly, from the database (the Redis client fails fast, above):
         // HybridCache logs failed Redis reads and writes and runs the query, and ProductCache
         // logs a failed clear. So a Redis failure is Degraded (still 200, the container keeps its traffic), not
         // Unhealthy (503, Traefik drops every container at once).
+        // File storage has no check: only the calls that need it fail while it is down.
         // The timeout keeps a Redis that never answers inside the compose probe's 5 s limit.
         services.AddHealthChecks()
             .AddCheck<DatabaseHealthCheck>("database")
@@ -109,5 +113,24 @@ public static class DependencyInjection
             .ValidateOnStart();
 
         services.AddSingleton<IAuthService, AuthService>();
+    }
+
+    private static void AddFileStorage(IServiceCollection services)
+    {
+        services.ConfigureOptions<StorageOptionsSetup>();
+
+        // Checked when the app starts, so building the migration bundle, which only builds the host, is not stopped.
+        services.AddSingleton<IValidateOptions<StorageOptions>, StorageOptionsValidator>();
+        services.AddOptions<StorageOptions>().ValidateOnStart();
+
+        // The provider is chosen on first use, not here: configuration is not complete yet at registration.
+        services.AddSingleton<IFileStorage>(sp =>
+            sp.GetRequiredService<IOptions<StorageOptions>>().Value.Provider == StorageOptions.AzureProvider
+                ? ActivatorUtilities.CreateInstance<AzureBlobFileStorage>(sp)
+                : new UnavailableFileStorage());
+
+        services.AddSingleton(sp => AzureBlobFileStorage.CreateContainerClient(sp.GetRequiredService<IOptions<StorageOptions>>().Value.Azure));
+
+        services.AddHostedService<StorageStartup>();
     }
 }

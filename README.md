@@ -31,6 +31,7 @@ Before you deploy a tag's code anywhere, upgrade the packages that the error nam
 - **.NET 10**, ASP.NET Core controllers, API versioning (`/api/v1/...`)
 - **PostgreSQL** with **EF Core** (write side and migrations) and **Dapper** (read-side queries)
 - **Redis** for caching
+- **Azure Blob Storage** for files (Azurite locally), behind `IFileStorage`; no endpoint uses it yet
 - **FluentValidation**, **Scrutor** (handler registration and decorators)
 - **Microsoft.Extensions.Logging** and **OpenTelemetry**, exported through an OTLP collector to Loki, Tempo and Prometheus, and viewed in Grafana
 - **xUnit**, **Testcontainers**, **Respawn**, **ArchUnitNET**
@@ -41,7 +42,7 @@ Before you deploy a tag's code anywhere, upgrade the packages that the error nam
 ```
 Ecommerce.Domain                 Entities, value objects, domain events
 Ecommerce.Application            Commands, queries, handlers, validators, decorators, IApplicationDbContext
-Ecommerce.Infrastructure         EF Core, Dapper query repositories, Redis cache, JWT, password hashing
+Ecommerce.Infrastructure         EF Core, Dapper query repositories, Redis cache, file storage, JWT, password hashing
 Ecommerce.API                    Controllers, error mapping, middleware, startup
 Ecommerce.Domain.UnitTests       Domain rules (no database, no mocks)
 Ecommerce.Application.UnitTests  Validator rules (no database, no mocks)
@@ -55,7 +56,7 @@ Prerequisites: the .NET 10 SDK and Docker Desktop.
 
 1. Copy `.env.example` to `.env.dev` and fill in the values. `.env.*` files are ignored by git, so the secrets stay on your machine. `JWT_SECRET_KEY` has no default and must be at least 32 bytes; the API will not start without it. Generate one with `openssl rand -base64 48`. To run the API on the host with `dotnet run` instead, store the key with `dotnet user-secrets set "Jwt:SecretKey" "<value>" --project Ecommerce.API`.
 
-2. Start the infrastructure (PostgreSQL, Redis, and the observability stack). This also creates the shared Docker network:
+2. Start the infrastructure (PostgreSQL, Redis, Azurite for file storage, and the observability stack). This also creates the shared Docker network:
 
    ```bash
    docker compose -f infra.compose.yml --env-file .env.dev up -d
@@ -80,7 +81,7 @@ Prerequisites: the .NET 10 SDK and Docker Desktop.
 
    Or open the solution in Visual Studio and run the **Docker Compose** profile, which reads `.env.dev` (set in `docker-compose.dcproj`) and attaches the debugger to `ecommerce-api`.
 
-   Infrastructure is its own compose project (`ecommerce-infra`), so stopping or rebuilding the API leaves PostgreSQL, Redis and the observability stack running. Stop it with `docker compose -f infra.compose.yml down`.
+   Infrastructure is its own compose project (`ecommerce-infra`), so stopping or rebuilding the API leaves PostgreSQL, Redis, Azurite and the observability stack running. Stop it with `docker compose -f infra.compose.yml down`.
 
 4. The API is available at `http://localhost:5000` (direct) and `http://localhost:8080` (through nginx). In Development the API documentation is at `/scalar` (Scalar) and `/swagger` (Swagger UI), both on top of the OpenAPI document at `/openapi/v1.json`, and Grafana runs at `http://localhost:3000`.
 

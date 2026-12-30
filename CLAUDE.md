@@ -45,7 +45,7 @@ dotnet test --project Ecommerce.Application.UnitTests/Ecommerce.Application.Unit
 # Architecture tests (layer dependencies, ArchUnitNET)
 dotnet test --project Ecommerce.ArchitectureTests/Ecommerce.ArchitectureTests.csproj
 
-# Integration tests (Docker must be running: Testcontainers starts postgres:18.6 and redis:8.10.3)
+# Integration tests (Docker must be running: Testcontainers starts postgres:18.6, redis:8.10.3 and Azurite 3.38.0)
 dotnet test --project Ecommerce.IntegrationTests/Ecommerce.IntegrationTests.csproj
 
 # Add an EF migration (EF tools package lives in the API project)
@@ -73,7 +73,7 @@ docker compose -f docker-compose.yml -f docker-compose.override.yml --env-file .
 EcommerceApp.slnx
 ├── Ecommerce.Domain/                 # Entities, value objects, IDs, errors, domain events (no dependencies)
 ├── Ecommerce.Application/            # Commands/queries + handlers, validators, responses, decorators, IApplicationDbContext and other ports
-├── Ecommerce.Infrastructure/         # EF Core DbContext/configs/migrations, Dapper query repositories, auth, caching, clock, DI
+├── Ecommerce.Infrastructure/         # EF Core DbContext/configs/migrations, Dapper query repositories, auth, caching, file storage, clock, DI
 ├── Ecommerce.API/                    # Controllers, request DTOs, error mapping, middleware, Program.cs
 ├── Ecommerce.Domain.UnitTests/       # Domain rule tests (no database, no mocks)
 ├── Ecommerce.Application.UnitTests/  # Validator tests (no database, no mocks)
@@ -90,5 +90,5 @@ Infrastructure → Application → Domain    (implements the Application abstrac
 ```
 
 - **Domain** references nothing: no EF, no Dapper, no attributes.
-- **Application** defines the ports (`IApplicationDbContext`, `IProductQueryRepository`, `IAuthService`, `IJwtService`, `IEmailService`); time comes from .NET's `TimeProvider`. It references EF Core (for `DbSet<T>` and LINQ in handlers) and the `HybridCache` abstraction (`Microsoft.Extensions.Caching.Abstractions`), but not Dapper, Npgsql or Redis.
+- **Application** defines the ports (`IApplicationDbContext`, `IProductQueryRepository`, `IAuthService`, `IJwtService`, `IEmailService`, `IFileStorage`); time comes from .NET's `TimeProvider`. It references EF Core (for `DbSet<T>` and LINQ in handlers) and the `HybridCache` abstraction (`Microsoft.Extensions.Caching.Abstractions`), but not Dapper, Npgsql or Redis.
 - **Infrastructure** implements those ports. `ApplicationDbContext` implements `IApplicationDbContext`; the Dapper query repositories implement the query repository interfaces.
