@@ -143,7 +143,7 @@ The tokens are in `HttpOnly` cookies that page scripts can't read, so this is ho
 | Method | Route                    | Description                                                    |
 | ------ | ------------------------ | -------------------------------------------------------------- |
 | GET    | `/api/v1/products`       | Search products (paged)                                         |
-| GET    | `/api/v1/products/{id}`  | Get a product with its specifications, pictures and reviews               |
+| GET    | `/api/v1/products/{id}`  | Get a product with its specifications, pictures and reviews     |
 | POST   | `/api/v1/products` 🛡️    | Add a product                                                   |
 | PUT    | `/api/v1/products/{id}` 🛡️ | Edit a product                                                |
 | DELETE | `/api/v1/products/{id}` 🛡️ | Delete a product and its pictures (409 if it has been ordered) |
