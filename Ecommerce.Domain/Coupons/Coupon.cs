@@ -83,6 +83,22 @@ public sealed class Coupon : AggregateRoot<CouponId>
 
     public Result Redeem(DateTime utcNow)
     {
+        Result canRedeem = CanRedeem(utcNow);
+
+        if (canRedeem.IsFailure)
+        {
+            return canRedeem;
+        }
+
+        RedemptionCount++;
+        UpdatedOnUtc = utcNow;
+
+        return Result.Success();
+    }
+
+    // Whether the coupon can be used now, without counting a use.
+    public Result CanRedeem(DateTime utcNow)
+    {
         if (utcNow < StartsOnUtc)
         {
             return Result.Failure(CouponErrors.NotActive);
@@ -97,9 +113,6 @@ public sealed class Coupon : AggregateRoot<CouponId>
         {
             return Result.Failure(CouponErrors.UsageLimitReached);
         }
-
-        RedemptionCount++;
-        UpdatedOnUtc = utcNow;
 
         return Result.Success();
     }

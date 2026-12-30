@@ -222,6 +222,7 @@ POST /api/v1/categories
 | ------ | ------------------- | ---------------------------------------- |
 | GET    | `/api/v1/orders` 🔒 | Search the signed-in user's orders       |
 | POST   | `/api/v1/orders` 🔒 | Place an order for the signed-in user    |
+| POST   | `/api/v1/orders/quote` | What a cart costs in a market; changes nothing |
 | POST   | `/api/v1/orders/{id}/cancel` 🔒 | Cancel a placed order: stock and the coupon use are given back |
 
 ```json
@@ -235,6 +236,40 @@ POST /api/v1/orders
 ```
 
 An order line uses the product's BDT price, or its USD price when it has no BDT price. All products in one order must use the same currency. A product without a price can't be ordered (409 `Product.NotPriced`). `couponCode` is optional. A coupon takes a percentage off the order total, is valid for a period, and can be used a limited number of times. Development seeds `WELCOME10` and `FLASH25`. Out of stock or a used-up coupon returns 409.
+
+The quote says what a cart costs before it is ordered. It takes no stock and counts no coupon use, so it needs only the `X-CSRF: 1` header, and a signed-in user when it has a `couponCode` (401 otherwise):
+
+```json
+POST /api/v1/orders/quote
+{
+  "market": "Bangladesh",
+  "items": [
+    { "productId": "01a2c7b5-97e2-7bb7-ac55-0ea1eb371089", "quantity": 1 },
+    { "productId": "01a2c7b5-98b6-7b9a-871b-2b6ee8676121", "quantity": 2 }
+  ],
+  "couponCode": "WELCOME10"
+}
+```
+
+```json
+200 OK
+{
+  "lines": [
+    { "productId": "01a2c7b5-97e2-7bb7-ac55-0ea1eb371089", "name": "Mechanical Keyboard", "quantity": 1, "unitPrice": 5500.00, "stock": 10, "lineTotal": 5500.00 },
+    { "productId": "01a2c7b5-98b6-7b9a-871b-2b6ee8676121", "name": "Wireless Mouse", "quantity": 2, "unitPrice": 1250.25, "stock": 3, "lineTotal": 2500.50 }
+  ],
+  "subtotal": 8000.50,
+  "discount": 800.05,
+  "deliveryFee": 100,
+  "total": 7300.45,
+  "currency": "BDT",
+  "problems": []
+}
+```
+
+The same product sent twice is added up into one line. A request holds at most 100 items. A line that can't be ordered is still listed, is left out of the totals, and is named in `problems` as `{ "code", "productId" }`: `NotFound`, `NotSoldInMarket` (no price in the market's currency) or `InsufficientStock`. A coupon that can't be used adds `CouponInvalid` with a null `productId`. When no line counts, the discount and the delivery fee are 0.
+
+Placing an order doesn't use the quote's amounts yet: it takes the price described above and adds no delivery fee.
 
 Order search query parameters, all optional: `status` (`Placed`, `Cancelled`, ...), `from` and `to` (ISO 8601 with an offset, filtering on the order date), `page` (default 1), `pageSize` (default 10, at most 100), `sortColumn` (`CreatedOnUtc` or `TotalPrice`) and `sortOrder` (`asc` or `desc`, default `desc`). The result is paged like the product search.
 

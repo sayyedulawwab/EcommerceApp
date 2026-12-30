@@ -4,6 +4,7 @@ using Ecommerce.API.Infrastructure;
 using Ecommerce.Application.Abstractions.Messaging;
 using Ecommerce.Application.Abstractions.Paging;
 using Ecommerce.Application.Orders.CancelOrder;
+using Ecommerce.Application.Orders.GetOrderQuote;
 using Ecommerce.Application.Orders.PlaceOrder;
 using Ecommerce.Application.Orders.SearchOrders;
 using Ecommerce.Domain.Abstractions;
@@ -49,6 +50,40 @@ public class OrdersController() : ControllerBase
         }
 
         return Created(string.Empty, new IdResponse(result.Value));
+    }
+
+    // A POST because the body holds a list. It changes nothing.
+    [AllowAnonymous]
+    [MapToApiVersion(1)]
+    [HttpPost("quote")]
+    [ProducesResponseType(typeof(OrderQuoteResponse), StatusCodes.Status200OK, "application/json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status401Unauthorized, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status403Forbidden, "application/problem+json")]
+    public async Task<IActionResult> GetOrderQuote([FromBody] GetOrderQuoteRequest request, IQueryHandler<GetOrderQuoteQuery, OrderQuoteResponse> handler, CancellationToken cancellationToken)
+    {
+        // A coupon needs a signed-in user, so codes can't be tried anonymously. Refused before any lookup:
+        // the answer is the same whether the code exists.
+        if (request.CouponCode is not null && User.Identity?.IsAuthenticated != true)
+        {
+            return RequestErrors.Unauthenticated.ToActionResult();
+        }
+
+        // The JSON reader accepts null as a list item, whatever the type says. The validator rejects it.
+        var items = request.Items.Select(item =>
+            item is null ? null! : new OrderQuoteItem(item.ProductId, item.Quantity))
+            .ToList();
+
+        var query = new GetOrderQuoteQuery(request.Market, items, request.CouponCode);
+
+        Result<OrderQuoteResponse> result = await handler.HandleAsync(query, cancellationToken);
+
+        if (result.IsFailure)
+        {
+            return result.Error.ToActionResult();
+        }
+
+        return Ok(result.Value);
     }
 
     [MapToApiVersion(1)]

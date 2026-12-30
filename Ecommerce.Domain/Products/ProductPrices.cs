@@ -41,6 +41,14 @@ public record ProductPrices
         ? new Money(bdt, Currency.Bdt)
         : new Money(Usd.GetValueOrDefault(), Currency.Usd);
 
+    // Null when the product has no price in that market's currency, so it isn't sold there.
+    public Money? PriceIn(Market market)
+    {
+        decimal? amount = market.Currency == Currency.Bdt ? Bdt : Usd;
+
+        return amount is { } value ? new Money(value, market.Currency) : null;
+    }
+
     // A missing price is fine here: Create checks that at least one is set.
     private static bool IsValidAmount(decimal? amount) =>
         amount is not { } value || (value is > 0 and <= MaxAmount && decimal.Round(value, Scale) == value);

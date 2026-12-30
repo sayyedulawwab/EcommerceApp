@@ -93,6 +93,7 @@ A rule goes in a domain service in the module folder, not in an aggregate and no
 
 - `Orders/OrderPlacementService.Place(userId, lines, coupon, utcNow)` creates the order, adds each line through `order.AddOrderItem`, removes stock with `product.RemoveStock`, redeems the coupon and applies its discount, returning `Result<Order>`.
 - `Orders/OrderCancellationService.Cancel(order, products, coupon, utcNow)` cancels a placed order, gives each product its stock back and releases the coupon's redemption.
+- `Orders/OrderQuoteCalculator.Calculate(...)` says what a set of products costs in a market: lines, subtotal, discount, delivery fee, total and problems (`OrderQuote`). It changes nothing and returns no `Result`: what can't be ordered is a problem in the quote. It is meant as the one place these amounts are added up, so anything that charges a customer should take them from it. `OrderPlacementService` doesn't yet: it still uses `PreferredPrice()` and no fee.
 
 - A service with no dependencies is a `static class` with static methods (the analyzers require it, CA1822/S2325). Make it an instance class only when it depends on something, such as an interface declared in the Domain.
 - It works on loaded aggregates and returns `Result`. It doesn't load data, save or read the clock: the handler loads the aggregates, passes `timeProvider.GetUtcNow().UtcDateTime`, and saves.
