@@ -40,6 +40,11 @@ public static class ProductErrors
        "The product doesn't have enough stock for the requested quantity",
        HttpStatusCode.Conflict);
 
+    public static readonly Error StockChanged = new(
+       "Product.StockChanged",
+       "The product's stock has changed since it was loaded. Reload it and try again",
+       HttpStatusCode.Conflict);
+
     public static readonly Error TooManySpecifications = new(
        "Product.TooManySpecifications",
        "A product can have at most 20 specifications",

@@ -71,7 +71,7 @@ public sealed class EditProductTests
         await adminClient.PutAsJsonAsync($"/api/v1/products/{keyboard.Id.Value}", CreateRequest(category.Id.Value) with { PriceBdt = 9000m, PriceUsd = 90m }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Act
-        HttpResponseMessage response = await adminClient.PutAsJsonAsync($"/api/v1/products/{keyboard.Id.Value}", CreateRequest(category.Id.Value) with { PriceBdt = priceBdt, PriceUsd = priceUsd }, cancellationToken: TestContext.Current.CancellationToken);
+        HttpResponseMessage response = await adminClient.PutAsJsonAsync($"/api/v1/products/{keyboard.Id.Value}", CreateRequest(category.Id.Value) with { PriceBdt = priceBdt, PriceUsd = priceUsd, ExpectedQuantity = 5 }, cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -145,6 +145,67 @@ public sealed class EditProductTests
 
         Assert.Equal("Mechanical Keyboard", saved.Name.Value);
         Assert.Equal(100m, saved.Prices?.Usd);
+    }
+
+    [Fact]
+    public async Task EditProduct_ShouldReturnConflictAndKeepTheProduct_WhenTheStockIsNotTheExpectedOne()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        Category category = CategoryData.Create();
+        Product keyboard = ProductData.CreateProduct(category.Id, 100m);
+
+        await SeedAsync(category, keyboard);
+
+        using HttpClient adminClient = _factory.CreateAdminClient();
+
+        // Act
+        HttpResponseMessage response = await adminClient.PutAsJsonAsync($"/api/v1/products/{keyboard.Id.Value}", CreateRequest(category.Id.Value) with { ExpectedQuantity = 12 }, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+
+        ProblemDetails? problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(cancellationToken: TestContext.Current.CancellationToken);
+
+        Assert.NotNull(problem);
+        Assert.Equal("Product.StockChanged", problem.Extensions["code"]?.ToString());
+
+        Product saved = await FindAsync(keyboard.Id);
+
+        Assert.Equal("Mechanical Keyboard", saved.Name.Value);
+        Assert.Equal(100m, saved.Prices?.Usd);
+        Assert.Null(saved.Prices?.Bdt);
+        Assert.Equal(10, saved.Quantity);
+        Assert.Null(saved.UpdatedOnUtc);
+    }
+
+    [Fact]
+    public async Task EditProduct_ShouldReturnBadRequest_WhenTheExpectedStockIsLeftOut()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        Category category = CategoryData.Create();
+        Product keyboard = ProductData.CreateProduct(category.Id, 100m);
+
+        await SeedAsync(category, keyboard);
+
+        JsonObject body = JsonSerializer.SerializeToNode(CreateRequest(category.Id.Value), JsonSerializerOptions.Web)!.AsObject();
+        Assert.True(body.Remove("expectedQuantity"));
+
+        using HttpClient adminClient = _factory.CreateAdminClient();
+
+        // Act
+        HttpResponseMessage response = await adminClient.PutAsJsonAsync($"/api/v1/products/{keyboard.Id.Value}", body, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        Product saved = await FindAsync(keyboard.Id);
+
+        Assert.Equal("Mechanical Keyboard", saved.Name.Value);
+        Assert.Equal(10, saved.Quantity);
     }
 
     [Fact]
@@ -410,6 +471,8 @@ public sealed class EditProductTests
             PriceBdt = null,
             PriceUsd = 120m,
             Quantity = 5,
+            // The stock ProductData.CreateProduct seeds.
+            ExpectedQuantity = 10,
             CategoryId = categoryId
         };
     }

@@ -86,7 +86,7 @@ public sealed class OpenApiDocumentTests
             new HashSet<string?> { "priceBdt", "priceUsd" },
             RequiredProperties(schemas.GetProperty("AddProductRequest")).ToHashSet());
         Assert.Superset(
-            new HashSet<string?> { "priceBdt", "priceUsd" },
+            new HashSet<string?> { "priceBdt", "priceUsd", "expectedQuantity" },
             RequiredProperties(schemas.GetProperty("EditProductRequest")).ToHashSet());
 
         JsonElement page = schemas.GetProperty("PagedListOfProductResponse");

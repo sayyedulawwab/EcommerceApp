@@ -182,6 +182,8 @@ POST /api/v1/products
 
 `specifications` is optional: up to 20 `name` and `value` pairs of text, returned by `GET /api/v1/products/{id}` in the order given (the list doesn't carry them). A name is at most 40 characters without a colon, a value at most 100, spaces at both ends are removed, and a product can't have the same name twice (ignoring case). `PUT` replaces the list, so leaving it out empties it.
 
+`PUT` also needs `expectedQuantity`, the stock the product had when it was loaded: `quantity` replaces the stock, and orders may have taken some since. When the stock is no longer that number, the answer is 409 `Product.StockChanged` and nothing is saved.
+
 A product has a price in Bangladeshi taka (`priceBdt`), in US dollars (`priceUsd`), or both. Adding and editing need both fields in the body, and `null` means no price in that currency. At least one must be set, greater than 0, with at most 2 decimal places.
 
 ### Categories

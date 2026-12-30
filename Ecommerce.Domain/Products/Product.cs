@@ -57,13 +57,20 @@ public sealed class Product : AggregateRoot<ProductId>
         return product;
     }
 
-    public static Result Update(Product product, ProductName name, ProductDescription description, ProductPrices prices, IReadOnlyList<ProductSpecification> specifications, int quantity, CategoryId categoryId, DateTime updatedOnUtc)
+    // expectedQuantity is the stock the caller saw when it chose the new quantity. Orders change the stock, so
+    // setting it from an older number would offer sold items again.
+    public static Result Update(Product product, ProductName name, ProductDescription description, ProductPrices prices, IReadOnlyList<ProductSpecification> specifications, int quantity, int expectedQuantity, CategoryId categoryId, DateTime updatedOnUtc)
     {
         Result valid = Validate(specifications, quantity);
 
         if (valid.IsFailure)
         {
             return valid;
+        }
+
+        if (product.Quantity != expectedQuantity)
+        {
+            return Result.Failure(ProductErrors.StockChanged);
         }
 
         product.Name = name;

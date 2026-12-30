@@ -40,12 +40,12 @@ public class ProductTests
     {
         Product product = CreateProduct(quantity: 10);
 
-        Product.Update(product, product.Name, product.Description, ProductPrices.Create(1500m, 20m).Value, [], 10, product.CategoryId, UtcNow);
+        Product.Update(product, product.Name, product.Description, ProductPrices.Create(1500m, 20m).Value, [], 10, 10, product.CategoryId, UtcNow);
 
         Assert.Equal(1500m, product.PriceAmount);
         Assert.Equal(Currency.Bdt, product.PriceCurrency);
 
-        Product.Update(product, product.Name, product.Description, ProductPrices.Create(null, 20m).Value, [], 10, product.CategoryId, UtcNow);
+        Product.Update(product, product.Name, product.Description, ProductPrices.Create(null, 20m).Value, [], 10, 10, product.CategoryId, UtcNow);
 
         Assert.Equal(20m, product.PriceAmount);
         Assert.Equal(Currency.Usd, product.PriceCurrency);
@@ -79,6 +79,7 @@ public class ProductTests
             ProductPrices.Create(1500m, null).Value,
             [],
             -1,
+            10,
             product.CategoryId,
             UtcNow);
 
@@ -86,6 +87,35 @@ public class ProductTests
         Assert.Equal(ProductErrors.InvalidQuantity, result.Error);
         Assert.Equal("Keyboard", product.Name.Value);
         Assert.Equal(10, product.Quantity);
+    }
+
+    [Fact]
+    public void Update_Should_SetTheNewStock_WhenTheExpectedStockIsTheCurrentOne()
+    {
+        Product product = CreateProduct(quantity: 10);
+        product.RemoveStock(2, UtcNow);
+
+        Result result = Product.Update(product, product.Name, product.Description, ProductPrices.Create(null, 20m).Value, [], 25, 8, product.CategoryId, UtcNow);
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(25, product.Quantity);
+    }
+
+    [Theory]
+    [InlineData(10)]
+    [InlineData(7)]
+    public void Update_Should_ReturnStockChangedAndLeaveProductUnchanged_WhenTheExpectedStockIsNotTheCurrentOne(int expectedQuantity)
+    {
+        Product product = CreateProduct(quantity: 10);
+        product.RemoveStock(2, UtcNow);
+
+        Result result = Product.Update(product, ProductName.Create("Other").Value, product.Description, ProductPrices.Create(1500m, null).Value, [], 25, expectedQuantity, product.CategoryId, UtcNow.AddDays(1));
+
+        Assert.Equal(ProductErrors.StockChanged, result.Error);
+        Assert.Equal("Keyboard", product.Name.Value);
+        Assert.Equal(100m, product.Prices?.Usd);
+        Assert.Equal(8, product.Quantity);
+        Assert.Equal(UtcNow, product.UpdatedOnUtc);
     }
 
     private static Product CreateProduct(int quantity)
@@ -137,7 +167,7 @@ public class ProductTests
         Product product = CreateProduct(quantity: 10);
         ProductSpecification colour = ProductSpecification.Create("Colour", "Red").Value;
 
-        Result result = Product.Update(product, ProductName.Create("Other").Value, product.Description, ProductPrices.Create(null, 20m).Value, [colour, colour], 10, product.CategoryId, UtcNow);
+        Result result = Product.Update(product, ProductName.Create("Other").Value, product.Description, ProductPrices.Create(null, 20m).Value, [colour, colour], 10, 10, product.CategoryId, UtcNow);
 
         Assert.Equal(ProductErrors.DuplicateSpecification, result.Error);
         Assert.Equal("Keyboard", product.Name.Value);

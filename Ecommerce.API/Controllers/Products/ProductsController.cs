@@ -119,7 +119,7 @@ public class ProductsController() : ControllerBase
     [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status409Conflict, "application/problem+json")]
     public async Task<IActionResult> EditProduct(Guid id, EditProductRequest request, ICommandHandler<EditProductCommand, Guid> handler, CancellationToken cancellationToken)
     {
-        var command = new EditProductCommand(id, request.Name, request.Description, request.PriceBdt, request.PriceUsd, request.Quantity, request.CategoryId, ToSpecificationItems(request.Specifications));
+        var command = new EditProductCommand(id, request.Name, request.Description, request.PriceBdt, request.PriceUsd, request.Quantity, request.ExpectedQuantity, request.CategoryId, ToSpecificationItems(request.Specifications));
 
         Result<Guid> result = await handler.HandleAsync(command, cancellationToken);
 

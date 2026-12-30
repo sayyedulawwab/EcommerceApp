@@ -163,6 +163,7 @@ public sealed class GetProductFiltersTests
             PriceBdt = 100m,
             PriceUsd = null,
             Quantity = 1,
+            ExpectedQuantity = kettle.Quantity,
             CategoryId = category.Id.Value,
             Specifications = [new ProductSpecificationRequest("Colour", "Blue")]
         };
