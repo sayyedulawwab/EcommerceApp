@@ -14,6 +14,7 @@ Emails/                     EmailService (stub, no-op)
 Health/                     DatabaseHealthCheck, RedisHealthCheck (behind GET /health)
 Migrations/                 EF generated code: never hand-edit
 Repositories/               Dapper query repositories ({Entity}QueryRepository)
+Shop/                       ShopOptionsSetup (the options and their validator are in Application)
 Storage/                    AzureBlobFileStorage, UnavailableFileStorage, StorageStartup, StorageOptions (+ Setup, Validator)
 DependencyInjection.cs      AddInfrastructure(services, configuration)
 ```

@@ -186,6 +186,21 @@ POST /api/v1/products
 
 A product has a price in Bangladeshi taka (`priceBdt`), in US dollars (`priceUsd`), or both. Adding and editing need both fields in the body, and `null` means no price in that currency. At least one must be set, greater than 0, with at most 2 decimal places.
 
+### Shop
+
+| Method | Route                   | Description                                        |
+| ------ | ----------------------- | -------------------------------------------------- |
+| GET    | `/api/v1/shop/settings` | Currency, delivery fee and payment methods per market |
+
+```json
+[
+  { "market": "Bangladesh", "currency": "BDT", "deliveryFee": 100, "paymentMethods": ["CashOnDelivery"] },
+  { "market": "International", "currency": "USD", "deliveryFee": 20, "paymentMethods": [] }
+]
+```
+
+The payment methods are `CashOnDelivery` and `Online`. No market offers `Online` yet, and an empty list means the market has no way to pay. The fees are in `appsettings.json` and can be changed with the environment variables `Shop__DeliveryFees__Bangladesh` and `Shop__DeliveryFees__International`, set on the API's process or container. A fee is 0 or more, with at most 2 decimal places; the API doesn't start with a missing or invalid one.
+
 ### Categories
 
 | Method | Route                      | Description         |
