@@ -75,6 +75,7 @@ Rules:
 - **`static Update({Entity} entity, ...)`** is the established pattern here. It takes the entity plus the mutable fields and `updatedOnUtc`, mutates the entity, and returns it (handlers reassign: `category = Category.Update(category, ...)`). `Product.Update` checks the same rules as `Product.Create` and returns `Result`, changing nothing on failure. It never touches `Id` or `CreatedOnUtc`. Match this shape for new entities.
 - **Reference other aggregates by ID** (`Product.CategoryId`, `Review.ProductId`, `Review.UserId`, `Order.UserId`). The one exception is `OrderItem.Product`, a navigation used for order responses. The price is copied into `OrderItem.UnitPrice` when the line is created, so a later price change doesn't change past orders. Which of a product's prices that is, is decided in one place, `ProductPrices.PreferredPrice()` (BDT, else USD).
 - Factories may take a related aggregate when they need data from it (`Review.Create(Product product, ...)` stores `product.Id`).
+- `ProductImage` is an aggregate of its own, not a child of `Product`, so adding one doesn't write the product's row. `ProductImage.Create` takes the product's other pictures and enforces the limit and the order. It raises no event.
 
 ### Aggregates with children
 
@@ -122,7 +123,7 @@ All value objects are **records**. Each lives in its own file in the module fold
 | Kind              | Shape                                                                                         | Examples                                    |
 | ----------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------- |
 | Validated         | private constructor, `public static Result<T> Create(...)`, `public static readonly Error Invalid` on the type, `MaxLength` const for strings | `ProductName`, `ProductDescription`, `CategoryName`, `CategoryCode`, `FirstName`, `LastName`, `Email` (trimmed and stored lowercase, so the unique index catches case-only duplicates), `Comment`, `Rating` (1–5), `ProductSpecification` (a name and a value, both trimmed; no colon in the name; a product keeps them as a list in the order given) |
-| Smart enum        | private constructor, `static readonly` instances, `All`, a lookup that returns `Result<T>` (`FromCode(code)`, `FromName(name)`) | `Currency` (`Usd`, `Bdt`), `Market` (`Bangladesh` sells in BDT, `International` in USD) |
+| Smart enum        | private constructor, `static readonly` instances, `All`, a lookup that returns `Result<T>` (`FromCode(code)`, `FromName(name)`) | `Currency` (`Usd`, `Bdt`), `Market` (`Bangladesh` sells in BDT, `International` in USD), `ImageType` (JPEG, PNG, WebP; `Detect` reads a file's first bytes) |
 | Composite         | positional record with behavior                                                               | `Money(decimal Amount, Currency Currency)`  |
 | Several values    | private constructor, `Result<T> Create(...)` that checks them together, errors in `{Entity}Errors` | `ProductPrices` (a BDT and a USD price, at least one set) |
 

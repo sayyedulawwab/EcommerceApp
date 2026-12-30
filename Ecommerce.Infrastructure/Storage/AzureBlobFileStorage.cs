@@ -4,21 +4,34 @@ using Azure.Storage.Blobs.Models;
 using Ecommerce.Application.Abstractions.Storage;
 using Ecommerce.Domain.Abstractions;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Ecommerce.Infrastructure.Storage;
-internal sealed class AzureBlobFileStorage(BlobContainerClient container, ILogger<AzureBlobFileStorage> logger) : IFileStorage
+internal sealed class AzureBlobFileStorage(
+    BlobContainerClient container,
+    IOptions<StorageOptions> options,
+    ILogger<AzureBlobFileStorage> logger) : IFileStorage
 {
+    // Sending a whole file takes longer than the other calls: at 3 seconds a 5 MB file would need
+    // 1.7 MB/s to the storage.
+    private static readonly TimeSpan SaveTimeLimit = TimeSpan.FromSeconds(30);
+
+    private readonly BlobContainerClient saveContainer = CreateContainerClient(options.Value.Azure, SaveTimeLimit);
+
     public static BlobContainerClient CreateContainerClient(AzureStorageOptions options)
+    {
+        return CreateContainerClient(options, TimeSpan.FromSeconds(3));
+    }
+
+    // The client's defaults (3 retries, 100 seconds for each try) would keep a request waiting for
+    // minutes while storage is down. This gives up after two tries, each limited to networkTimeout.
+    private static BlobContainerClient CreateContainerClient(AzureStorageOptions options, TimeSpan networkTimeout)
     {
         var clientOptions = new BlobClientOptions();
 
-        // The client's defaults (3 retries, 100 seconds for each try) would keep a request waiting for
-        // minutes while storage is down. These give up after two tries of at most 3 seconds each.
-        // The limit also covers sending a file in one request: a 5 MB file needs at least 1.7 MB/s to the
-        // storage, so a slower link or larger files need a longer one.
         clientOptions.Retry.MaxRetries = 1;
         clientOptions.Retry.Delay = TimeSpan.FromMilliseconds(500);
-        clientOptions.Retry.NetworkTimeout = TimeSpan.FromSeconds(3);
+        clientOptions.Retry.NetworkTimeout = networkTimeout;
 
         return new BlobContainerClient(options.ConnectionString, options.Container, clientOptions);
     }
@@ -26,11 +39,15 @@ internal sealed class AzureBlobFileStorage(BlobContainerClient container, ILogge
     public async Task<Result> SaveAsync(string key, Stream content, string contentType, CancellationToken cancellationToken = default)
     {
         // With upload options and no conditions, an existing blob is overwritten.
-        var options = new BlobUploadOptions { HttpHeaders = new BlobHttpHeaders { ContentType = contentType } };
+        var uploadOptions = new BlobUploadOptions { HttpHeaders = new BlobHttpHeaders { ContentType = contentType } };
+
+        // One limit for the whole save, so storage that never answers doesn't get it twice.
+        using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        limit.CancelAfter(SaveTimeLimit);
 
         try
         {
-            await container.GetBlobClient(key).UploadAsync(content, options, cancellationToken);
+            await saveContainer.GetBlobClient(key).UploadAsync(content, uploadOptions, limit.Token);
 
             return Result.Success();
         }

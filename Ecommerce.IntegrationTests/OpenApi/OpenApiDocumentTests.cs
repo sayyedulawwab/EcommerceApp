@@ -32,10 +32,13 @@ public sealed class OpenApiDocumentTests
                     operation.Value.GetProperty("responses").EnumerateObject(),
                     response => response.Name.StartsWith('2'));
 
-                // Only 204 has no body.
+                // Only 204 has no body. The one body that isn't JSON is a picture.
                 if (success.Name != "204")
                 {
-                    Assert.True(success.Value.GetProperty("content").GetProperty("application/json").TryGetProperty("schema", out _));
+                    JsonElement content = success.Value.GetProperty("content");
+                    string type = content.TryGetProperty("image/png", out _) ? "image/png" : "application/json";
+
+                    Assert.True(content.GetProperty(type).TryGetProperty("schema", out _));
                 }
             });
     }
@@ -68,12 +71,14 @@ public sealed class OpenApiDocumentTests
 
         // UpdatedOnUtc and the two prices are the properties that can be null.
         Assert.Equal(
-            ["categoryId", "createdOnUtc", "description", "id", "name", "quantity", "reviews"],
+            ["categoryId", "createdOnUtc", "description", "id", "images", "name", "quantity", "reviews"],
             RequiredProperties(schemas.GetProperty("ProductResponse")));
+
+        Assert.Equal(["id", "url"], RequiredProperties(schemas.GetProperty("ProductImageResponse")));
 
         // One product by ID also always sends its specifications, which the list doesn't have.
         Assert.Equal(
-            ["categoryId", "createdOnUtc", "description", "id", "name", "quantity", "reviews", "specifications"],
+            ["categoryId", "createdOnUtc", "description", "id", "images", "name", "quantity", "reviews", "specifications"],
             RequiredProperties(schemas.GetProperty("ProductDetailResponse")));
 
         // A request must still send both prices, even as null.

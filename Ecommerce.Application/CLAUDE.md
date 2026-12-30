@@ -16,6 +16,7 @@ Exceptions/    ConcurrencyException
 {Module}/
   {Entity}Response.cs            shared response at module root
   ProductSpecificationItem.cs    input shared by add and edit, with its validator and list rules (Products)
+  ProductImageFiles.cs           deletes picture files and logs the ones it can't (Products)
   {Verb}{Entity}/                one folder per operation
     {Verb}{Entity}Command.cs | {Name}Query.cs
     {...}Handler.cs
@@ -58,7 +59,7 @@ Controllers inject the closed handler interface directly (`ICommandHandler<AddPr
 
 ## Commands & queries
 
-**Positional records**, one per file, carrying **primitives only** (`Guid`, `string`, `decimal`, `int`, nullable for optional filters). Never use domain types.
+**Positional records**, one per file, carrying **primitives only** (`Guid`, `string`, `decimal`, `int`, nullable for optional filters). Never use domain types. The exception is an upload: `AddProductImageCommand` carries the file as a `Stream`.
 
 ```csharp
 public record AddProductCommand(string Name, string Description, decimal? PriceBdt, decimal? PriceUsd, int Quantity, Guid CategoryId, List<ProductSpecificationItem>? Specifications = null) : ICommand<Guid>;
@@ -75,7 +76,7 @@ public record OrderStockItem(Guid ProductId, int Quantity);
 public record PlaceOrderCommand(Guid UserId, List<OrderStockItem> OrderStockItems) : ICommand<Guid>;
 ```
 
-- **Write commands return `Guid`**: the affected entity's id (create, edit and delete alike).
+- **Write commands return `Guid`**: the affected entity's id (create, edit and delete alike). The exception is `DeleteProductImageCommand`, an `ICommand` with no value (204).
 - List queries return `IReadOnlyList<{Entity}Response>`. Single-item queries return `{Entity}Response`, or `{Entity}DetailResponse` when one item has more fields than the list (`ProductDetailResponse` adds `specifications`). Paged queries return `PagedList<{Entity}Response>`.
 - The acting user is a command field (`Guid UserId`) supplied by the controller from JWT claims.
 - Login is a command (`LoginUserCommand : ICommand<AuthTokensResponse>`) because it stores a refresh token (and may rehash the password). Queries stay read-only.
@@ -253,8 +254,8 @@ Rules:
 ## Caching
 
 - Handlers inject **`HybridCache`** (from `Microsoft.Extensions.Caching.Abstractions`) directly. It is already an abstraction with a replaceable implementation, like `ILogger<T>`, so there is no wrapper port. Infrastructure registers the implementation (see its guide).
-- **Cached queries** build the key inline in the `GetOrCreateAsync` call from the normalized values the query uses (`$"products:v2:{market}:{page}:{pageSize}:{sortColumn}:{sortOrder}:{categoryId}:{minPrice}:{maxPrice}"`, invariant culture; raise the version whenever the cached shape changes, because two releases share Redis during a deploy), never from raw request text, so two requests for the same page share an entry and random input can't flood the cache. Free text is the unbounded part of a key: `SearchProduct` skips the cache when a keyword is present. They call `cache.GetOrCreateAsync(key, factory, tags: [ProductCache.Tag], cancellationToken: ...)`; the factory runs the query on a miss. Cached types must round-trip through `System.Text.Json` (public `init`/`set` properties).
-- **Writes that affect cached data** call `await ProductCache.ClearAsync(cache, logger, cancellationToken);` **after** `SaveChangesAsync` (Add/Edit/Delete product, PlaceOrder, CancelOrder). It calls `RemoveByTagAsync` and, if that throws, logs a warning instead of failing: the data is already saved, so the request succeeds and stale entries expire on their own. Give a new module its own tag constant.
+- **Cached queries** build the key inline in the `GetOrCreateAsync` call from the normalized values the query uses (`$"products:v3:{market}:{page}:{pageSize}:{sortColumn}:{sortOrder}:{categoryId}:{minPrice}:{maxPrice}"`, invariant culture; raise the version whenever the cached shape changes, because two releases share Redis during a deploy), never from raw request text, so two requests for the same page share an entry and random input can't flood the cache. Free text is the unbounded part of a key: `SearchProduct` skips the cache when a keyword is present. They call `cache.GetOrCreateAsync(key, factory, tags: [ProductCache.Tag], cancellationToken: ...)`; the factory runs the query on a miss. Cached types must round-trip through `System.Text.Json` (public `init`/`set` properties).
+- **Writes that affect cached data** call `await ProductCache.ClearAsync(cache, logger, cancellationToken);` **after** `SaveChangesAsync` (Add/Edit/Delete product, add and delete a picture, PlaceOrder, CancelOrder). It calls `RemoveByTagAsync` and, if that throws, logs a warning instead of failing: the data is already saved, so the request succeeds and stale entries expire on their own. Give a new module its own tag constant.
 - `HybridCache` has no cross-instance invalidation for the in-memory layer (see the root guide's Known Quirks).
 
 ---

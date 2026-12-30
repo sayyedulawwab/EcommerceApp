@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
 using System.Security.Cryptography;
+using System.Text;
 using Ecommerce.Application.Abstractions.Storage;
 using Ecommerce.Domain.Abstractions;
 using Ecommerce.IntegrationTests.Infrastructure;
@@ -81,6 +82,57 @@ public sealed class StorageUnavailableTests
     }
 
     [Fact]
+    public async Task Save_ShouldSucceed_WhenStorageTakesLongerThanTheOtherCallsAllow()
+    {
+        // Arrange: a server that takes 4 seconds to accept a file.
+        using var slowServer = new TcpListener(IPAddress.Loopback, 0);
+        slowServer.Start();
+
+        await using WebApplicationFactory<Program> factory = await CreateFactoryAsync(((IPEndPoint)slowServer.LocalEndpoint).Port);
+
+        IFileStorage storage = factory.Services.GetRequiredService<IFileStorage>();
+
+        using var content = new MemoryStream([1, 2, 3]);
+
+#pragma warning disable CA2025 // The task is awaited below, before the listener is disposed.
+        Task server = AcceptAfterAsync(slowServer, TimeSpan.FromSeconds(4));
+#pragma warning restore CA2025
+
+        // Act
+        Result saved = await storage.SaveAsync("key", content, "text/plain", TestContext.Current.CancellationToken);
+
+        await server;
+
+        // Assert
+        Assert.True(saved.IsSuccess);
+    }
+
+    [Fact]
+    public async Task Save_ShouldReturnUnavailableAfterItsOneLimit_WhenStorageNeverAnswers()
+    {
+        // Arrange
+        using var silentServer = new TcpListener(IPAddress.Loopback, 0);
+        silentServer.Start();
+
+        await using WebApplicationFactory<Program> factory = await CreateFactoryAsync(((IPEndPoint)silentServer.LocalEndpoint).Port);
+
+        IFileStorage storage = factory.Services.GetRequiredService<IFileStorage>();
+
+        using var content = new MemoryStream([1, 2, 3]);
+
+        // Act
+        var stopwatch = Stopwatch.StartNew();
+
+        Result saved = await storage.SaveAsync("key", content, "text/plain", TestContext.Current.CancellationToken);
+
+        stopwatch.Stop();
+
+        // Assert: 30 seconds for the whole save, not for each of the two tries.
+        Assert.Equal(FileStorageErrors.Unavailable, saved.Error);
+        Assert.True(stopwatch.Elapsed < TimeSpan.FromSeconds(45), $"Took {stopwatch.Elapsed}");
+    }
+
+    [Fact]
     public async Task OpenRead_ShouldThrowOperationCanceled_WhenTheCallIsCancelled()
     {
         // Arrange
@@ -115,6 +167,47 @@ public sealed class StorageUnavailableTests
         // Assert
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal("Healthy", await response.Content.ReadAsStringAsync(TestContext.Current.CancellationToken));
+    }
+
+    // Takes one upload and answers it, as blob storage does, only after the delay.
+    private static async Task AcceptAfterAsync(TcpListener listener, TimeSpan delay)
+    {
+        CancellationToken cancellationToken = TestContext.Current.CancellationToken;
+        byte[] buffer = new byte[4096];
+
+        while (true)
+        {
+            using TcpClient client = await listener.AcceptTcpClientAsync(cancellationToken);
+            await using NetworkStream stream = client.GetStream();
+
+            // The headers end with an empty line, and the file sent here is 3 bytes.
+            var request = new StringBuilder();
+            bool complete = false;
+            int read;
+
+            while (!complete && (read = await stream.ReadAsync(buffer, cancellationToken)) > 0)
+            {
+                request.Append(Encoding.ASCII.GetString(buffer, 0, read));
+
+                int headersEnd = request.ToString().IndexOf("\r\n\r\n", StringComparison.Ordinal);
+                complete = headersEnd >= 0 && request.Length >= headersEnd + 4 + 3;
+            }
+
+            // The app's start tries to create the container first, and gave up on it. That has no body.
+            if (!complete || request.ToString().Contains("restype=container", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
+            await Task.Delay(delay, cancellationToken);
+
+            byte[] response = Encoding.ASCII.GetBytes(
+                "HTTP/1.1 201 Created\r\nETag: \"1\"\r\nLast-Modified: Thu, 01 Jan 2026 00:00:00 GMT\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+
+            await stream.WriteAsync(response, cancellationToken);
+
+            return;
+        }
     }
 
     // A started host whose storage is at this local port.

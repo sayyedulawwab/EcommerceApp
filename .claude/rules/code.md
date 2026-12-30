@@ -58,7 +58,7 @@ Each module uses the same name in every layer (plural folders in Domain, Applica
 | Module       | Aggregate(s)          | Operations                                               |
 | ------------ | --------------------- | -------------------------------------------------------- |
 | `Categories` | `Category`            | Add, Edit, Delete, GetCategories, GetCategoryById        |
-| `Products`   | `Product`             | Add, Edit, Delete, GetProductById (with specifications and reviews), SearchProduct (Dapper, paged, cached except keyword searches, trigram-indexed keyword) |
+| `Products`   | `Product`, `ProductImage` | Add, Edit, Delete, GetProductById (with specifications, pictures and reviews), SearchProduct (Dapper, paged, cached except keyword searches, trigram-indexed keyword), AddProductImage, DeleteProductImage, GetProductImage |
 | `Orders`     | `Order` → `OrderItem` | PlaceOrder (optional coupon), CancelOrder, SearchOrders (the user's own; paged, sorted, filtered) |
 | `Coupons`    | `Coupon`              | Add, Edit, Delete, GetCoupons (admins only)               |
 | `Reviews`    | `Review`              | AddReview                                                |
@@ -116,12 +116,12 @@ Defined in `Ecommerce.Domain/Abstractions/`:
 - `Result<T>` has an **implicit conversion from `T`**, so handlers `return category.Id.Value;` and `return categoryResponse;`.
 - Failures: `return Result.Failure<Guid>(CategoryErrors.NotFound);`
 - `Error(string Name, string Description, HttpStatusCode Code)` is a record. `Code` is `System.Net.HttpStatusCode`; there is no custom status enum. Use the `Error.BadRequest/Unauthorized/NotFound/Conflict/InternalServerError(name, description)` factories, or (preferred) a `static readonly Error` on `{Entity}Errors`.
-- Status codes in use: `BadRequest` (400), `Unauthorized` (401), `Forbidden` (403), `NotFound` (404), `Conflict` (409), `TooManyRequests` (429), `InternalServerError` (500), `ServiceUnavailable` (503, `FileStorageErrors.Unavailable`). `RequestEntityTooLarge` (413) is mapped too.
+- Status codes in use: `BadRequest` (400), `Unauthorized` (401), `Forbidden` (403), `NotFound` (404), `Conflict` (409), `TooManyRequests` (429), `InternalServerError` (500), `ServiceUnavailable` (503, `FileStorageErrors.Unavailable`). `RequestEntityTooLarge` (413, `ProductImageErrors.TooLarge` and a body over the server's limit).
 - `ValidationError : Error` (400) carries `Error[] Errors`, one per failed property.
 
 Rules:
 
-- **Expected business failures return `Result.Failure`; do not throw.** Unhandled exceptions become a 500 `ProblemDetails` from `API/Infrastructure/ExceptionHandler`, except `ConcurrencyException`, which becomes a 409.
+- **Expected business failures return `Result.Failure`; do not throw.** Unhandled exceptions become a 500 `ProblemDetails` from `API/Infrastructure/ExceptionHandler`, except `ConcurrencyException`, which becomes a 409, and `BadHttpRequestException` (413 or 400).
 - The API maps `Error.Code` to an HTTP status in one place: `ErrorMappingExtensions.ToActionResult()`.
 - Value objects that validate input return `Result<T>` from `Create` (see `Rating`), and aggregate methods that enforce invariants return `Result` (see `Order.AddOrderItem`). Callers must check `IsFailure` before continuing or using `.Value`.
 - Validators catch bad input before it reaches the database. String limits mirror the column lengths (200/2000), and prices must fit `decimal(18, 2)`, so bad input is a 400, not a 500.

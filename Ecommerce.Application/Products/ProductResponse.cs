@@ -12,5 +12,7 @@ public sealed class ProductResponse
     public DateTime CreatedOnUtc { get; init; }
     public DateTime? UpdatedOnUtc { get; init; }
     public Guid CategoryId { get; init; }
+    // In upload order: the first one is the main picture.
+    public List<ProductImageResponse> Images { get; init; } = [];
     public List<ReviewResponse> Reviews { get; init; } = [];
 }

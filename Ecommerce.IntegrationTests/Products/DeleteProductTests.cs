@@ -1,14 +1,19 @@
 using System.Net;
 using System.Net.Http.Json;
+using Ecommerce.Application.Abstractions.Storage;
 using Ecommerce.Domain.Categories;
 using Ecommerce.Domain.Products;
 using Ecommerce.Domain.Users;
 using Ecommerce.Infrastructure;
 using Ecommerce.IntegrationTests.Helpers;
 using Ecommerce.IntegrationTests.Infrastructure;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace Ecommerce.IntegrationTests.Products;
 
@@ -44,6 +49,70 @@ public sealed class DeleteProductTests
             sp.GetRequiredService<ApplicationDbContext>().Set<Product>().AnyAsync(p => p.Id == keyboard.Id));
 
         Assert.False(exists);
+    }
+
+    [Fact]
+    public async Task DeleteProduct_ShouldDeleteItsPictures_WhenItHasSome()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        Product product = await ProductImageSetup.SeedProductAsync(_factory);
+
+        using HttpClient adminClient = _factory.CreateAdminClient();
+
+        await ProductImageSetup.UploadAsync(adminClient, product);
+        await ProductImageSetup.UploadAsync(adminClient, product);
+
+        // Act
+        HttpResponseMessage response = await adminClient.DeleteAsync($"/api/v1/products/{product.Id.Value}", cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Empty(await ProductImageSetup.ImagesAsync(_factory, product));
+        Assert.Empty(await ProductImageSetup.FilesAsync(_factory, product));
+    }
+
+    [Fact]
+    public async Task DeleteProduct_ShouldSucceedAndLogTheKey_WhenAPicturesFileCannotBeDeleted()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        var storage = new HookedFileStorage(_factory.Services.GetRequiredService<IFileStorage>());
+        using var logs = new CapturingLoggerProvider();
+
+        await using WebApplicationFactory<Program> factory = _factory.WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureLogging(logging => logging.AddProvider(logs));
+            builder.ConfigureTestServices(services => services.AddSingleton<IFileStorage>(storage));
+        });
+
+        // Starting a host seeds development data into an empty database: start it, then reset.
+        factory.CreateClient().Dispose();
+
+        await _factory.ResetDatabaseAsync();
+
+        Product product = await ProductImageSetup.SeedProductAsync(_factory);
+
+        using HttpClient workingAdminClient = _factory.CreateAdminClient();
+        await ProductImageSetup.UploadAsync(workingAdminClient, product);
+
+        ProductImage image = Assert.Single(await ProductImageSetup.ImagesAsync(_factory, product));
+
+        using HttpClient adminClient = factory.CreateClient();
+        adminClient.DefaultRequestHeaders.Authorization = workingAdminClient.DefaultRequestHeaders.Authorization;
+        adminClient.DefaultRequestHeaders.Add(TestAuthenticationHandler.RoleHeaderName, Ecommerce.Application.Abstractions.Auth.Roles.Admin);
+
+        storage.FailDeletes = true;
+
+        // Act
+        HttpResponseMessage response = await adminClient.DeleteAsync($"/api/v1/products/{product.Id.Value}", cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Empty(await ProductImageSetup.ImagesAsync(_factory, product));
+        Assert.Contains(logs.Entries, entry => entry.Level == LogLevel.Warning && entry.Message.Contains(image.StorageKey, StringComparison.Ordinal));
     }
 
     [Fact]

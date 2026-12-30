@@ -15,8 +15,10 @@ Infrastructure/
   DatabaseReset.cs                Respawn wrapper (Postgres adapter, ignores __EFMigrationsHistory)
   FakeEmailService.cs             Records sent emails (SentEmail: To, Subject, Body)
   TestAuthenticationHandler.cs    "Test" scheme: user id from X-Test-User-Id (else a fixed id), admin role from its role header
+  HookedFileStorage.cs            The real file storage with a hook after each save, a replaceable save result and deletes that can fail
 Helpers/
   {Entity}Data.cs                 Static builders with defaults: CategoryData, UserData, ProductData, CouponData, OrderData
+  ImageData.cs, ProductImageSetup.cs   Picture files and uploads; a product to add them to, its rows and stored files
 {Module}/
   {Action}Tests.cs                One class per endpoint/action, e.g. Products/AddProductTests.cs, Orders/PlaceOrderTests.cs
 Migrations/
@@ -102,6 +104,7 @@ Rules:
 - Assert the **HTTP status first**, then verify persisted state by querying `ApplicationDbContext` in a fresh scope. Compare value objects by constructing them (`ProductName.Create(...).Value`, `category.Id`).
 - Cover the success path and each failure status the endpoint can return (400 validation, 401 credentials, 403 role, 404 lookup, 409 conflict). One 400 test per endpoint is enough: each validation rule is tested in `Ecommerce.Application.UnitTests`. Failures are `ProblemDetails`: read them with `ReadFromJsonAsync<ProblemDetails>()` and assert the `code` extension (`problem.Extensions["code"]?.ToString()`).
 - A rule backed by a unique index gets a concurrency test: fire the same request several times with `Task.WhenAll` and assert one 2xx, the rest 409, and one row (`AddCategoryTests`, `AddCouponTests`).
+- The in-memory test server doesn't enforce body size limits. Tests of those run a host on Kestrel (`UseKestrel(0)`, `StartServer()`), as `Products/UploadSizeLimitTests` does.
 - `Auth/AccessTokenCookieTests` covers the real JWT path with the cookies `/api/v1/auth/login` sets: the cookie attributes, the user id claim reaching controllers, and that a valid token sent as a `Bearer` header is refused. `Auth/RefreshTokenTests` and `Users/GetCurrentUserTests` send real cookies too. Other tests use the `Test` scheme helpers.
 - The factory supplies what the app needs to start: a random `Jwt:SecretKey` per run, `PasswordHashing:WorkFactor` 10 (the lowest accepted, to keep logins fast) and `RateLimiting:Credentials:PermitLimit` and `RateLimiting:Tokens:PermitLimit` 100000. Tests that need other settings (`JwtStartupTests`, `RateLimitTests`) call `_factory.WithWebHostBuilder(...)` and `ConfigureAppConfiguration` for a separate host on the same containers.
 - `Auth/RefreshTokenTests` covers rotation, reuse detection (revokes all of the user's tokens), expired, unknown and missing tokens, cookies cleared on failure and logout, and logout.

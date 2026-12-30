@@ -20,7 +20,8 @@ Before you deploy a tag's code anywhere, upgrade the packages that the error nam
 
 ## Features
 
-- **Products:** add, edit, delete, get by id (with its specifications and reviews), and search with filtering, sorting, paging and Redis caching (HybridCache: in-memory in front of Redis, cleared by tag)
+- **Products:** add, edit, delete, get by id (with its specifications, pictures and reviews), and search with filtering, sorting, paging and Redis caching (HybridCache: in-memory in front of Redis, cleared by tag)
+- **Product pictures:** up to 5 per product (JPEG, PNG or WebP, at most 5 MB), added and deleted by admins, readable by anyone
 - **Categories:** add, edit, delete, list, and get by id
 - **Orders:** place an order for the signed-in user (with an optional coupon), cancel it before payment, and list the user's own orders
 - **Reviews:** rate (1–5) and comment on a product
@@ -31,7 +32,7 @@ Before you deploy a tag's code anywhere, upgrade the packages that the error nam
 - **.NET 10**, ASP.NET Core controllers, API versioning (`/api/v1/...`)
 - **PostgreSQL** with **EF Core** (write side and migrations) and **Dapper** (read-side queries)
 - **Redis** for caching
-- **Azure Blob Storage** for files (Azurite locally), behind `IFileStorage`; no endpoint uses it yet
+- **Azure Blob Storage** for files (Azurite locally), behind `IFileStorage`, for product pictures
 - **FluentValidation**, **Scrutor** (handler registration and decorators)
 - **Microsoft.Extensions.Logging** and **OpenTelemetry**, exported through an OTLP collector to Loki, Tempo and Prometheus, and viewed in Grafana
 - **xUnit**, **Testcontainers**, **Respawn**, **ArchUnitNET**
@@ -142,10 +143,17 @@ The tokens are in `HttpOnly` cookies that page scripts can't read, so this is ho
 | Method | Route                    | Description                                                    |
 | ------ | ------------------------ | -------------------------------------------------------------- |
 | GET    | `/api/v1/products`       | Search products (paged)                                         |
-| GET    | `/api/v1/products/{id}`  | Get a product with its specifications and reviews               |
+| GET    | `/api/v1/products/{id}`  | Get a product with its specifications, pictures and reviews               |
 | POST   | `/api/v1/products` 🛡️    | Add a product                                                   |
 | PUT    | `/api/v1/products/{id}` 🛡️ | Edit a product                                                |
-| DELETE | `/api/v1/products/{id}` 🛡️ | Delete a product (409 if it has been ordered)                 |
+| DELETE | `/api/v1/products/{id}` 🛡️ | Delete a product and its pictures (409 if it has been ordered) |
+| POST   | `/api/v1/products/{id}/images` 🛡️ | Add a picture (`multipart/form-data`, field `file`); returns `{ id, url }` |
+| DELETE | `/api/v1/products/{id}/images/{imageId}` 🛡️ | Delete a picture (204)                     |
+| GET    | `/api/v1/product-images/{imageId}` | The picture's file                                    |
+
+Both product reads carry `images`, a list of `{ id, url }` in upload order: the first is the main picture, and changing the order means deleting and uploading again. `url` is relative to the API's origin. A picture is a JPEG, PNG or WebP file of at most 5 MB, judged by its first bytes, never by its name or the content type sent. Errors: 400 for another kind of file, 413 when it is too large, 409 for a sixth picture, 503 while file storage is down. Two uploads for one product at the same moment can also collide, and one gets a 409, so upload one after another. A picture never changes under its address, so it is served as cacheable for a year.
+
+Staging and production have no file storage set up yet, so a valid upload answers 503 there, and reading a picture answers 404 because there is none.
 
 Search query parameters: `page`, `pageSize`, `categoryId`, `minPrice`, `maxPrice`, `keyword` (case-insensitive name match), `sortColumn` (`Name`, `PriceAmount`, `CreatedOnUtc`), `sortOrder` (`asc`, `desc`) and `market` (`Bangladesh` or `International`, matched exactly).
 
@@ -237,6 +245,6 @@ POST /api/v1/reviews
 
 ### Errors
 
-A failed request returns an RFC 9457 `ProblemDetails` body (`application/problem+json`) with the matching HTTP status: 400 (validation or a request that can't be read, with a list of `{ code, detail }` in `errors`), 401 (not signed in, or invalid credentials), 403 (not allowed, or no `X-CSRF` header), 404 (not found), 409 (conflict, e.g. email already registered, or `Concurrency.Conflict` when another request changed the same data), 429 (rate limited), or 500 (`Server.Failure`). The `code` field holds the error name, such as `Product.NotFound`, and is what clients should match on. The framework answers a wrong `Content-Type` (415) without a `code`, and an unknown route (404) or method (405) without a body. Numbers in a request body must be JSON numbers: `"5"` in place of `5` is a 400.
+A failed request returns an RFC 9457 `ProblemDetails` body (`application/problem+json`) with the matching HTTP status: 400 (validation or a request that can't be read, with a list of `{ code, detail }` in `errors`), 401 (not signed in, or invalid credentials), 403 (not allowed, or no `X-CSRF` header), 404 (not found), 409 (conflict, e.g. email already registered, or `Concurrency.Conflict` when another request changed the same data), 413 (the body or the picture is too large), 429 (rate limited), 503 (file storage is unavailable), or 500 (`Server.Failure`). The `code` field holds the error name, such as `Product.NotFound`, and is what clients should match on. The framework answers a wrong `Content-Type` (415) without a `code`, and an unknown route (404) or method (405) without a body. Numbers in a request body must be JSON numbers: `"5"` in place of `5` is a 400.
 
 The OpenAPI document (`/openapi/v1.json`, Development only) describes every success and error body, so clients can generate their types from it.

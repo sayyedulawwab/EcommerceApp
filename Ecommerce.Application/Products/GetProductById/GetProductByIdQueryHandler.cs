@@ -22,6 +22,13 @@ internal sealed class GetProductByIdQueryHandler(
 
         IReadOnlyList<Review> reviews = await dbContext.Reviews.AsNoTracking().Where(review => review.ProductId == product.Id).ToListAsync(cancellationToken);
 
+        List<ProductImageResponse> images = await dbContext.ProductImages
+            .AsNoTracking()
+            .Where(image => image.ProductId == product.Id)
+            .OrderBy(image => image.Position)
+            .Select(image => new ProductImageResponse { Id = image.Id.Value })
+            .ToListAsync(cancellationToken);
+
         var productResponse = new ProductDetailResponse()
         {
             Id = product.Id.Value,
@@ -38,6 +45,7 @@ internal sealed class GetProductByIdQueryHandler(
                 Name = specification.Name,
                 Value = specification.Value
             }).ToList(),
+            Images = images,
             Reviews = reviews.Select(review => new ReviewResponse
             {
                 ReviewId = review.Id.Value,

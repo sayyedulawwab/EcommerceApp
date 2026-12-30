@@ -1,5 +1,6 @@
 ﻿using Ecommerce.Application.Abstractions.Data;
 using Ecommerce.Application.Abstractions.Messaging;
+using Ecommerce.Application.Abstractions.Storage;
 using Ecommerce.Domain.Abstractions;
 using Ecommerce.Domain.Products;
 using Microsoft.EntityFrameworkCore;
@@ -9,6 +10,7 @@ using Microsoft.Extensions.Logging;
 namespace Ecommerce.Application.Products.DeleteProduct;
 internal sealed class DeleteProductCommandHandler(
     IApplicationDbContext dbContext,
+    IFileStorage fileStorage,
     HybridCache cache,
     ILogger<DeleteProductCommandHandler> logger)
     : ICommandHandler<DeleteProductCommand, Guid>
@@ -27,6 +29,13 @@ internal sealed class DeleteProductCommandHandler(
             return Result.Failure<Guid>(ProductErrors.HasOrders);
         }
 
+        // The database deletes the pictures' rows with the product, so their keys are read first.
+        // Accepted: a picture added between this read and the delete leaves its file in storage.
+        List<string> imageKeys = await dbContext.ProductImages
+            .Where(image => image.ProductId == product.Id)
+            .Select(image => image.StorageKey)
+            .ToListAsync(cancellationToken);
+
         dbContext.Products.Remove(product);
 
         try
@@ -44,7 +53,11 @@ internal sealed class DeleteProductCommandHandler(
             throw;
         }
 
-        await ProductCache.ClearAsync(cache, logger, cancellationToken);
+        // The rows are gone, so what follows runs even if the client stops waiting.
+        await ProductCache.ClearAsync(cache, logger, CancellationToken.None);
+
+        // All at once: while storage is down, the request waits for one delete's time limit, not five.
+        await Task.WhenAll(imageKeys.Select(key => ProductImageFiles.DeleteAsync(fileStorage, logger, key)));
 
         return product.Id.Value;
     }

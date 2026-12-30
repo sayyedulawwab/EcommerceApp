@@ -9,7 +9,8 @@ Controllers/{Resource}/     {Resource}Controller.cs + {Verb}{Entity}Request.cs r
 Controllers/IdResponse.cs   The { "id": "..." } body of a create, edit or delete
 Extensions/                 ErrorMappingExtensions (Error → IActionResult), MiddlewareExtensions,
                             DevelopmentDatabaseExtensions (dev migrate + seed), ApplicationBuilderExtensions
-Infrastructure/             ExceptionHandler (IExceptionHandler → 409 for ConcurrencyException, else 500),
+Infrastructure/             ExceptionHandler (IExceptionHandler → 409 for ConcurrencyException, 413 or 400 for
+                            BadHttpRequestException, else 500), ReadFormBeforeBindingAttribute (uploads),
                             ApiProblemDetails (the error body), RequestErrors, AuthorizationResultHandler (body of
                             401/403), InvalidModelStateResponse (400 for a request that can't be bound),
                             RequiredPropertiesTransformer (OpenAPI: non-nullable means required)
@@ -18,7 +19,9 @@ DependencyInjection.cs      AddPresentation()
 Program.cs                  Host, logging, OpenTelemetry, versioning, pipeline
 ```
 
-Resources: `auth`, `users`, `categories`, `products`, `orders`, `coupons`, `reviews`.
+Resources: `auth`, `users`, `categories`, `products`, `product-images`, `orders`, `coupons`, `reviews`. `product-images` serves the picture files (`ProductImagesController`, in `Controllers/Products/`); pictures are added and deleted under `products/{id}/images`.
+
+**Uploads** are read as `IFormFile`, not streamed. An upload action sets `[RequestSizeLimit]` to the file's limit plus room for the multipart envelope, and `[ReadFormBeforeBinding]`: model binding would report a body over the limit as a 400. A file over 64 KB is buffered in `/tmp`, which on the server is 64 MB, so about 12 uploads of 5 MB fit at once. A success that isn't JSON declares `typeof(Stream)` with its content types.
 
 ---
 
@@ -81,7 +84,7 @@ Rules:
 | Create (POST)         | 201: `Created(string.Empty, new IdResponse(result.Value))`                |
 | Get / list / search   | 200: `Ok(result.Value)`                                                   |
 | Update (PUT)          | 200: `Ok(new IdResponse(result.Value))`                                   |
-| Delete (DELETE)       | 200: `Ok(new IdResponse(result.Value))`                                   |
+| Delete (DELETE)       | 200: `Ok(new IdResponse(result.Value))`; a picture: 204, no body          |
 | Register / Login, refresh, logout | 200: `Ok(new IdResponse(result.Value))` / 204 with the auth cookies set or cleared, no body |
 
 ### Error responses
@@ -105,7 +108,7 @@ Every failure is an RFC 9457 problem (`application/problem+json`) of type `ApiPr
 - A request that can't be bound (wrong JSON type, broken JSON, a bad query or route value) gets the same 400 from `InvalidModelStateResponse`: `code` is the field name (`OrderItems[0].Quantity`) with a fixed text, or `Request.InvalidBody` when no field is known. Parser and model binding messages never reach the client.
 - The authorization step's 401 and 403 have the codes `Request.Unauthenticated` and `Request.Forbidden` (`AuthorizationResultHandler`).
 - If a domain error uses a status that isn't listed here, add a case to this switch; otherwise it is returned as 500.
-- Unhandled exceptions go to `ExceptionHandler`. A `ConcurrencyException` is logged as a warning and becomes a 409 with code `Concurrency.Conflict`. Anything else is logged as an error and becomes a 500 with code `Server.Failure` and a fixed message: the exception message can contain SQL, table names or stack details, so it never reaches the client.
+- Unhandled exceptions go to `ExceptionHandler`. A `ConcurrencyException` is logged as a warning and becomes a 409 with code `Concurrency.Conflict`. A `BadHttpRequestException` (the server refused the request while reading it) is logged as information: 413 `Request.TooLarge`, or 400 `Request.InvalidBody`. Anything else is logged as an error and becomes a 500 with code `Server.Failure` and a fixed message: the exception message can contain SQL, table names or stack details, so it never reaches the client.
 
 ---
 
