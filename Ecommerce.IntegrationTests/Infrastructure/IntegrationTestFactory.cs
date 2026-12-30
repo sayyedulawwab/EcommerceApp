@@ -239,6 +239,8 @@ public sealed class IntegrationTestFactory
                     ["Storage:Provider"] = "Azure",
                     ["Storage:Azure:ConnectionString"] = _azurite.GetConnectionString(),
                     ["Storage:Azure:Container"] = "test-files",
+                    // Off, so every test starts from an empty catalog. SampleCatalogSeedingTests turns it on.
+                    ["SampleData:SeedCatalog"] = "false",
                     // A new random signing key for every run: no key is committed anywhere.
                     ["Jwt:SecretKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48)),
                     // The lowest accepted bcrypt cost, so the many logins in these tests stay fast.

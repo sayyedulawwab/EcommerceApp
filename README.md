@@ -86,7 +86,7 @@ Prerequisites: the .NET 10 SDK and Docker Desktop.
 
 4. The API is available at `http://localhost:5000` (direct) and `http://localhost:8080` (through nginx). In Development the API documentation is at `/scalar` (Scalar) and `/swagger` (Swagger UI), both on top of the OpenAPI document at `/openapi/v1.json`, and Grafana runs at `http://localhost:3000`.
 
-> In Development, the API applies migrations on start and seeds sample data when the `users` table is empty, so a restart keeps your data. To start from a clean database, remove the Postgres volume (`docker compose -f infra.compose.yml --env-file .env.dev down -v`). Seeded users have the password `test1234`. `admin@ecommerce.test` is an admin and `customer@ecommerce.test` is a customer.
+> In Development, the API applies migrations on start, adds users and coupons when the `users` table is empty, and fills an empty `products` table with the [sample catalog](Ecommerce.Infrastructure/Data/SampleCatalog/SOURCES.md): 48 products in 12 categories with pictures. A restart keeps your data. Outside Development the catalog is seeded only when `SampleData:SeedCatalog` is `true`, and no users are added. Its names, prices and details are sample data; the pictures' authors and licences are in that file. To start from a clean database, remove the Postgres volume (`docker compose -f infra.compose.yml --env-file .env.dev down -v`). Seeded users have the password `test1234`. `admin@ecommerce.test` is an admin and `customer@ecommerce.test` is a customer.
 
 ## Deploying
 

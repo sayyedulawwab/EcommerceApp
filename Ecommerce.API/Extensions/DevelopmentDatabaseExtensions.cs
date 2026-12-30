@@ -8,8 +8,9 @@ namespace Ecommerce.API.Extensions;
 internal static class DevelopmentDatabaseExtensions
 {
     /// <summary>
-    /// Development only: brings the local database to the latest migration and fills an empty one with sample data.
-    /// Other environments migrate in the deploy pipeline, never at startup.
+    /// Development only: brings the local database to the latest migration and adds users and coupons when it has
+    /// no users. Sample products come from SampleCatalogSeeder. Other environments migrate in the deploy pipeline,
+    /// never at startup.
     /// </summary>
     public static async Task PrepareDevelopmentDatabaseAsync(this WebApplication app)
     {

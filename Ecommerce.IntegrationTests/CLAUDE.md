@@ -24,6 +24,8 @@ Helpers/
   {Action}Tests.cs                One class per endpoint/action, e.g. Products/AddProductTests.cs, Orders/PlaceOrderTests.cs
 Migrations/
   {Migration}Tests.cs             A migration that changes existing data or fills a new column by default, run from the migration before it
+SampleData/
+  SampleCatalog{,Seeding}Tests.cs  The shipped catalog and pictures as a whole, and seeding them at startup
 Storage/
   FileStorageContractTests.cs     What every IFileStorage must do; AzureFileStorageTests runs it against Azurite
   Storage{Startup,Unavailable}Tests.cs   Wrong or missing settings, and storage that is down
@@ -37,7 +39,7 @@ Storage/
 - Authentication keeps the real JwtBearer scheme and adds the `Test` scheme behind a policy scheme (`TestOrBearer`). A request with `Authorization: Test` goes to `TestAuthenticationHandler`; anything else goes to JwtBearer, which reads the token only from the `__Host-access_token` cookie, so 401s and token validation are real.
 - Clients use `https://localhost` (the auth cookies are `Secure`) and send `X-CSRF: 1` (`ConfigureClient`), as the browser frontend must. `CsrfHeaderTests` removes the header.
 - In the `Test` scheme, `ClaimTypes.NameIdentifier` is the `X-Test-User-Id` header value if present, otherwise `TestAuthenticationHandler.UserId` (`11111111-1111-1111-1111-111111111111`, which doesn't exist in `users`).
-- The environment is `Development`, so **host startup runs `PrepareDevelopmentDatabaseAsync()` (migrate + Bogus seed, since the container starts empty)** against the container. The test calls `MigrateAsync()` again and then creates the Respawn checkpoint.
+- The environment is `Development`, so **host startup runs `PrepareDevelopmentDatabaseAsync()` (migrate + users and coupons, since the container starts empty)** against the container. The factory sets `SampleData:SeedCatalog` to `false`, so no products are seeded; `SampleData/SampleCatalogSeedingTests` turns it on for hosts of its own. The test calls `MigrateAsync()` again and then creates the Respawn checkpoint.
 - Helpers: `Client` (`Test` scheme, the fixed user id, no cookie jar so one test's login cookies can't reach the next), `CreateClient()` (no `Authorization` header, so it goes to JwtBearer, with a cookie jar that keeps the cookies login sets, like a browser: use it for anonymous calls, 401s and signed-in flows), `CreateClientWithCookies(accessToken, refreshToken)` (sends exactly those cookies, for a tampered or already rotated token), `CreateClientWithoutCookieJar()`, `SetCookies.Find/GetValue` (read a response's `Set-Cookie`), `CreateClientForUser(Guid userId)` (authorized as a specific user; dispose it with `using`), `CreateAdminClient()` (an admin, for product, category and coupon writes), `ResetDatabaseAsync()`, `ExecuteScopeAsync(...)` / `ExecuteScopeAsync<TResult>(...)` for direct DbContext access, `CreateScope()`.
 
 ## Test structure

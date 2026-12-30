@@ -8,7 +8,7 @@ Implements the Application ports, including `IApplicationDbContext`. Persistence
 ApplicationDbContext.cs     DbContext + IApplicationDbContext + domain-event dispatch
 Auth/                       AuthService (bcrypt), PasswordHashingOptions, JwtService, JwtOptions, JwtOptionsSetup, JwtOptionsValidator, JwtBearerOptionsSetup
 Configurations/             {Entity}Configuration : IEntityTypeConfiguration<{Entity}>
-Data/                       DataSeeder (Bogus)
+Data/                       DataSeeder (users and coupons, Bogus), SampleCatalogSeeder, SampleCatalog, SampleDataOptions (+ Setup), SampleCatalog/ (catalog.json, pictures, SOURCES.md)
 DomainEvents/               IDomainEventsDispatcher, DomainEventsDispatcher
 Emails/                     EmailService (stub, no-op)
 Health/                     DatabaseHealthCheck, RedisHealthCheck (behind GET /health)
@@ -145,7 +145,7 @@ internal sealed class ProductQueryRepository(NpgsqlDataSource dataSource) : IPro
 - The only acceptable hand edit is adding a data fix-up (`migrationBuilder.Sql(...)`) to a **new** migration you just generated, e.g. resetting values that the old schema forced (see `MakeOrderUpdatedOnUtcNullable`). Never edit a migration that has already been applied anywhere.
 - Before committing, check that the generated `Up`/`Down` contains only the change you intended; anything else means the model drifted.
 - In every other environment migrations are applied by the migration bundle (`deploy/migrations.Dockerfile`, run by `deploy/deploy.sh` before the containers switch), never at startup.
-- Migrations are applied at startup **in Development only**, by `app.PrepareDevelopmentDatabaseAsync()` (extension in `Ecommerce.API/Extensions/DevelopmentDatabaseExtensions.cs`). It runs `MigrateAsync()`, then `DataSeeder.SeedData` only if `users` is empty, so a restart keeps the data and doesn't insert the fixed accounts twice.
+- Migrations are applied at startup **in Development only**, by `app.PrepareDevelopmentDatabaseAsync()` (extension in `Ecommerce.API/Extensions/DevelopmentDatabaseExtensions.cs`). It runs `MigrateAsync()`, then `DataSeeder.SeedData` only if `users` is empty, so a restart keeps the data and doesn't insert the fixed accounts twice. Products come from `SampleCatalogSeeder` (see Seeding).
 
 ---
 
@@ -221,6 +221,13 @@ Consumers take `IOptions<T>`. Follow this pattern for new settings.
 
 ---
 
-## Seeding (`DataSeeder`, Development only)
+## Seeding
 
-Seeds 10 users (password `test1234`, random `IsAdmin`), 10 categories and 100 products (a BDT price only, no specifications) with Bogus, always through domain factories (`User.Create`, `Category.Create`, `Product.Create`).
+Everything goes through the domain factories.
+
+- **`DataSeeder`** (Development only, when `users` is empty): 10 users from Bogus and the two fixed accounts (all with password `test1234`), and the coupons.
+- **`SampleCatalogSeeder`** (a hosted service, any environment): with `SampleData:SeedCatalog` `true` and `products` empty, saves the 12 categories and 48 products of `Data/SampleCatalog/catalog.json`. A category with the same name, or else the same code (both are unique), is reused. It adds no users. `appsettings.Development.json` turns it on.
+  - One transaction holds `pg_try_advisory_xact_lock`, so of two instances starting at once one seeds and the other starts without waiting. A failure leaves no rows and is logged; the next start tries again. A catalog file that isn't valid stops the start (`InvalidDataException`).
+  - Pictures are saved through `IFileStorage` before the rows commit. Storage that is off, unavailable or too slow (20 s for all pictures) ends the pictures there: the products are saved, and the rest have none. A wrong key or a missing container throws instead, so nothing is seeded until it is fixed. Files can stay unused in storage when the commit fails.
+  - Registered after `StorageStartup`, which creates the container in Development.
+- The pictures are copied to the output and publish folders (`Ecommerce.Infrastructure.csproj`), so to the API's image. A new picture needs a line in `SOURCES.md` (`SampleCatalogTests`).

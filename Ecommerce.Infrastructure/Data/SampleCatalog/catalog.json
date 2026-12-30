@@ -1,0 +1,592 @@
+{
+  "categories": [
+    {
+      "name": "Electronics",
+      "code": "ELEC",
+      "products": [
+        {
+          "name": "Tide on-ear headphones",
+          "description": "Wired on-ear headphones with soft black ear cushions and a blue frame. They fold down to take up less room in a bag.",
+          "bdt": 1850, "usd": 19, "stock": 42, "picture": "headphones-blue.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Blue" },
+            { "name": "Connection", "value": "Wired" },
+            { "name": "Design", "value": "On-ear, foldable" }
+          ]
+        },
+        {
+          "name": "Night backlit keyboard",
+          "description": "A full-size keyboard with a number pad, media keys and five extra keys down the left side. The green backlight keeps the letters readable in a dark room.",
+          "bdt": 4200, "usd": 42, "stock": 0, "picture": "keyboard.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Black" },
+            { "name": "Connection", "value": "USB" },
+            { "name": "Backlight", "value": "Green" },
+            { "name": "Design", "value": "Full size" }
+          ]
+        },
+        {
+          "name": "Shore portable speaker",
+          "description": "A small Bluetooth speaker in a rubber shell, with its buttons along the top. It stands up to splashes and charges with the USB cable in the box.",
+          "bdt": 2400, "usd": 24, "stock": 35, "picture": "speaker.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Blue" },
+            { "name": "Connection", "value": "Bluetooth" },
+            { "name": "Power", "value": "5 W" },
+            { "name": "Water resistance", "value": "IPX5" },
+            { "name": "Power source", "value": "Rechargeable battery" }
+          ]
+        },
+        {
+          "name": "Four-port wall charger",
+          "description": "A wall charger with two USB-C and two USB-A ports, so a laptop and a few small devices can charge at once. It has flat two-pin prongs.",
+          "bdt": 3900, "usd": 39, "stock": 28, "picture": "charger.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Black" },
+            { "name": "Connection", "value": "USB" },
+            { "name": "Power", "value": "100 W" },
+            { "name": "Ports", "value": "2 USB-C, 2 USB-A" },
+            { "name": "Power source", "value": "Mains" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Kitchen",
+      "code": "KTCH",
+      "products": [
+        {
+          "name": "Automatic espresso machine",
+          "description": "Grinds the beans and pours the coffee from one touch screen. A steam wand at the side froths milk.",
+          "bdt": 98000, "stock": 6, "picture": "automatic-espresso-machine.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Silver" },
+            { "name": "Power", "value": "1400 W" },
+            { "name": "Pressure", "value": "15 bar" },
+            { "name": "Power source", "value": "Mains" },
+            { "name": "Control", "value": "Touch screen" }
+          ]
+        },
+        {
+          "name": "Personal blender",
+          "description": "A slim blender for single smoothies. The jar has its own drinking lid, so you can take it with you.",
+          "bdt": 4800, "stock": 33, "picture": "personal-blender-mint.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Mint" },
+            { "name": "Capacity", "value": "600 ml" },
+            { "name": "Material", "value": "Plastic" }
+          ]
+        },
+        {
+          "name": "Temperature control kettle",
+          "description": "A stainless steel kettle with a thin spout for slow, steady pouring. Buttons on the base set the temperature, and the handle shows it.",
+          "bdt": 8200, "stock": 21, "picture": "temperature-control-kettle.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Silver" },
+            { "name": "Capacity", "value": "1.7 L" },
+            { "name": "Material", "value": "Stainless steel" },
+            { "name": "Power source", "value": "Mains" },
+            { "name": "Control", "value": "Buttons" }
+          ]
+        },
+        {
+          "name": "Digital air fryer",
+          "description": "Fries with hot air and very little oil. The window in the drawer lets you check the food without opening it.",
+          "bdt": 14500, "stock": 17, "picture": "digital-air-fryer-6l.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Grey" },
+            { "name": "Capacity", "value": "6.2 L" },
+            { "name": "Power source", "value": "Mains" },
+            { "name": "Control", "value": "Touch screen" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Home care",
+      "code": "HOME",
+      "products": [
+        {
+          "name": "Cordless stick vacuum",
+          "description": "A light vacuum with no cord and a see-through dust bin. The long tube reaches under furniture.",
+          "bdt": 27500, "stock": 12, "picture": "cordless-stick-vacuum-25v-blue.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Blue" },
+            { "name": "Power source", "value": "Rechargeable battery" },
+            { "name": "Voltage", "value": "25 V" }
+          ]
+        },
+        {
+          "name": "Robot vacuum",
+          "description": "A low, round vacuum that cleans by itself and goes back to charge. Its side brush sweeps along walls.",
+          "bdt": 32000, "stock": 9, "picture": "robot-vacuum.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Grey" },
+            { "name": "Power source", "value": "Rechargeable battery" },
+            { "name": "Charging", "value": "Self charging" }
+          ]
+        },
+        {
+          "name": "Air purifier tower",
+          "description": "A round air purifier made for large rooms. A light ring on top shows that it is running.",
+          "bdt": 21000, "stock": 14, "picture": "air-purifier-tower.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Light grey" },
+            { "name": "Power source", "value": "Mains" },
+            { "name": "Room size", "value": "Large rooms" }
+          ]
+        },
+        {
+          "name": "Steam iron",
+          "description": "A steam iron with a dial for the heat and buttons for a burst of steam. The clear tank shows how much water is left.",
+          "bdt": 5600, "stock": 38, "picture": "steam-iron-blue-and-white.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Blue and white" },
+            { "name": "Power source", "value": "Mains" },
+            { "name": "Power", "value": "2400 W" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Personal care",
+      "code": "CARE",
+      "products": [
+        {
+          "name": "Ionic hair dryer",
+          "description": "A powerful hair dryer that uses ions to cut down frizz. It comes with a narrow nozzle for styling.",
+          "bdt": 6400, "stock": 2, "picture": "ionic-hair-dryer-rose-gold.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Rose gold" },
+            { "name": "Power source", "value": "Mains" },
+            { "name": "Power", "value": "2000 W" }
+          ]
+        },
+        {
+          "name": "Beard trimmer 7000",
+          "description": "A cordless trimmer with a dial to set the cutting length. The small screen shows the length and the battery.",
+          "bdt": 5900, "usd": 59, "stock": 26, "picture": "beard-trimmer-7000.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Dark grey" },
+            { "name": "Power source", "value": "Rechargeable battery" },
+            { "name": "Display", "value": "Length and battery" }
+          ]
+        },
+        {
+          "name": "Rotary shaver 5000",
+          "description": "Three rotating heads follow the shape of the face. Use it dry, or wet with foam in the shower.",
+          "bdt": 8900, "usd": 89, "stock": 19, "picture": "rotary-shaver-5000-dark-blue.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Dark blue" },
+            { "name": "Power source", "value": "Rechargeable battery" },
+            { "name": "Use", "value": "Wet and dry" },
+            { "name": "Running time", "value": "60 minutes" }
+          ]
+        },
+        {
+          "name": "Travel hair dryer",
+          "description": "A small hair dryer with a folding handle. It packs into the matching pouch.",
+          "bdt": 3200, "usd": 32, "stock": 47, "picture": "travel-hair-dryer-pink.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Pink" },
+            { "name": "Power source", "value": "Mains" },
+            { "name": "Design", "value": "Folding" },
+            { "name": "Included", "value": "Pouch" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Outdoor",
+      "code": "OUTD",
+      "products": [
+        {
+          "name": "Nebula Pro headlamp",
+          "description": "A bright headlamp with a large lens. The elastic strap adjusts to fit over a hat or a helmet.",
+          "bdt": 3400, "usd": 34, "stock": 31, "picture": "headlamp.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Black and green" },
+            { "name": "Strap", "value": "Adjustable" },
+            { "name": "Power source", "value": "Rechargeable battery" }
+          ]
+        },
+        {
+          "name": "Survivor tent",
+          "description": "A two-person tent with a ridge roof and a wide front door. Guy lines hold it firm in wind.",
+          "bdt": 16500, "usd": 165, "stock": 8, "picture": "tent.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Orange" },
+            { "name": "Capacity", "value": "2 people" },
+            { "name": "Design", "value": "A-frame" }
+          ]
+        },
+        {
+          "name": "Compass Pro",
+          "description": "A sturdy compass with a turning bezel for taking a bearing. A cord loop keeps it on your wrist or pack.",
+          "bdt": 2900, "usd": 29, "stock": 23, "picture": "compass.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Black" },
+            { "name": "Strap", "value": "Cord loop" },
+            { "name": "Design", "value": "Rotating bezel" }
+          ]
+        },
+        {
+          "name": "Guardian chalk bag",
+          "description": "A chalk bag for climbing with a soft lining and a drawstring top. It has a zip pocket and a waist belt.",
+          "bdt": 1600, "usd": 16, "stock": 54, "picture": "chalk-bag.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Blue" },
+            { "name": "Closure", "value": "Drawstring" },
+            { "name": "Strap", "value": "Waist belt" },
+            { "name": "Pocket", "value": "Zip pocket" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Cycling and snow",
+      "code": "CYSN",
+      "products": [
+        {
+          "name": "Trailblazer bike helmet",
+          "description": "A light helmet with long vents that keep your head cool. A dial at the back adjusts the fit.",
+          "bdt": 7200, "usd": 72, "stock": 24, "picture": "helmet-green.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Green" },
+            { "name": "Activity", "value": "Cycling" },
+            { "name": "Ventilation", "value": "Vented" }
+          ]
+        },
+        {
+          "name": "Velocity bike helmet",
+          "description": "A vented helmet with a clear visor that keeps wind and dust out of your face.",
+          "bdt": 8400, "usd": 84, "stock": 15, "picture": "helmet-red.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Red" },
+            { "name": "Activity", "value": "Cycling" },
+            { "name": "Ventilation", "value": "Vented" },
+            { "name": "Visor", "value": "Clear" }
+          ]
+        },
+        {
+          "name": "Zero Gravity goggles",
+          "description": "Snow goggles with a wide mirrored lens that cuts glare. The strap adjusts to fit over a helmet.",
+          "bdt": 9800, "usd": 98, "stock": 18, "picture": "goggles.webp",
+          "specifications": [
+            { "name": "Colour", "value": "White" },
+            { "name": "Activity", "value": "Snow sports" },
+            { "name": "Lens", "value": "Mirrored" },
+            { "name": "Strap", "value": "Adjustable" }
+          ]
+        },
+        {
+          "name": "Venture snowboard",
+          "description": "An all-mountain snowboard for groomed runs and soft snow alike. The deck shows mountains above a city.",
+          "bdt": 39000, "usd": 390, "stock": 5, "picture": "snowboard.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Blue" },
+            { "name": "Activity", "value": "Snow sports" },
+            { "name": "Style", "value": "All-mountain" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Bags and luggage",
+      "code": "BAGS",
+      "products": [
+        {
+          "name": "Ridgevent backpack",
+          "description": "A hiking backpack with several compartments and side straps to hold gear tight. A padded waist belt takes weight off the shoulders.",
+          "bdt": 9500, "usd": 95, "stock": 22, "picture": "backpack-red.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Red" },
+            { "name": "Material", "value": "Fabric" },
+            { "name": "Type", "value": "Hiking" },
+            { "name": "Strap", "value": "Chest and waist straps" }
+          ]
+        },
+        {
+          "name": "Stellar duffle bag",
+          "description": "A roomy duffle with zipped pockets on the outside. Carry it by the handles or with the padded shoulder strap.",
+          "bdt": 7800, "usd": 78, "stock": 29, "picture": "duffle.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Black" },
+            { "name": "Material", "value": "Fabric" },
+            { "name": "Type", "value": "Travel" },
+            { "name": "Strap", "value": "Shoulder strap" }
+          ]
+        },
+        {
+          "name": "Harbour cabin suitcase",
+          "description": "A cabin-size soft suitcase that rolls on four wheels. Two zipped front pockets hold what you need on the way.",
+          "bdt": 8900, "usd": 89, "stock": 16, "picture": "suitcase-blue.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Blue" },
+            { "name": "Material", "value": "Fabric" },
+            { "name": "Type", "value": "Travel" },
+            { "name": "Wheels", "value": "4" },
+            { "name": "Size", "value": "Cabin" }
+          ]
+        },
+        {
+          "name": "Harbour soft suitcase",
+          "description": "A soft suitcase on four double wheels, with a front pocket. Open the extra zip when you need more room.",
+          "bdt": 9400, "usd": 94, "stock": 11, "picture": "suitcase-purple.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Plum" },
+            { "name": "Material", "value": "Fabric" },
+            { "name": "Type", "value": "Travel" },
+            { "name": "Wheels", "value": "4" },
+            { "name": "Expandable", "value": "Yes" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Furniture",
+      "code": "FURN",
+      "products": [
+        {
+          "name": "Ash accent chair",
+          "description": "An armchair with a curved back, a loose seat cushion and a visible wooden frame. It suits a reading corner or a bedroom.",
+          "bdt": 24500, "stock": 3, "picture": "armchair.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Navy blue" },
+            { "name": "Material", "value": "Fabric and wood" },
+            { "name": "Seats", "value": "1" },
+            { "name": "Legs", "value": "Wood" }
+          ]
+        },
+        {
+          "name": "Midnight velvet sofa",
+          "description": "A three-seat sofa in deep blue velvet with a buttoned back and sides. It stands on slim gold-coloured legs.",
+          "bdt": 86000, "stock": 5, "picture": "sofa.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Navy blue" },
+            { "name": "Material", "value": "Velvet" },
+            { "name": "Seats", "value": "3" },
+            { "name": "Legs", "value": "Gold-coloured metal" }
+          ]
+        },
+        {
+          "name": "Natural edge side table",
+          "description": "A small table with a walnut top whose edge follows the shape of the wood. The black metal base crosses underneath.",
+          "bdt": 13500, "stock": 13, "picture": "side-table.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Brown and black" },
+            { "name": "Material", "value": "Wood and metal" },
+            { "name": "Shape", "value": "Round" },
+            { "name": "Legs", "value": "Black metal" }
+          ]
+        },
+        {
+          "name": "Round coffee table",
+          "description": "A round table with a grey marbled glass top on a thin gold-coloured frame.",
+          "bdt": 15800, "stock": 10, "picture": "coffee-table.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Grey and gold" },
+            { "name": "Material", "value": "Glass and metal" },
+            { "name": "Shape", "value": "Round" },
+            { "name": "Diameter", "value": "80 cm" },
+            { "name": "Legs", "value": "Gold-coloured metal" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Fitness",
+      "code": "FTNS",
+      "products": [
+        {
+          "name": "Dumbbell pair",
+          "description": "Two hex dumbbells with a smooth vinyl coat that is easy to wipe clean. The flat sides stop them rolling away.",
+          "bdt": 2600, "stock": 44, "picture": "dumbbells.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Orange" },
+            { "name": "Material", "value": "Vinyl coated" },
+            { "name": "Weight", "value": "2.7 kg each (6 lb)" },
+            { "name": "Pieces", "value": "2" }
+          ]
+        },
+        {
+          "name": "Yoga set",
+          "description": "Everything to start yoga at home: a mat, two blocks and two towels. The mat rolls up, so the whole set fits in a corner.",
+          "bdt": 3900, "usd": 39, "stock": 27, "picture": "yoga-set.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Purple" },
+            { "name": "Pieces", "value": "5" },
+            { "name": "Included", "value": "Mat, blocks, towels" }
+          ]
+        },
+        {
+          "name": "Exercise mat",
+          "description": "A textured mat that gives a firm, non-slip surface for floor work. It rolls up tightly, so it is easy to carry and store.",
+          "bdt": 1750, "usd": 18, "stock": 58, "picture": "foam-roller.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Black" },
+            { "name": "Thickness", "value": "6 mm" },
+            { "name": "Surface", "value": "Textured, non-slip" }
+          ]
+        },
+        {
+          "name": "Medicine ball",
+          "description": "A weighted ball with a grippy surface and two handles, for squats, swings and core work.",
+          "bdt": 4300, "stock": 20, "picture": "medicine-ball.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Black" },
+            { "name": "Material", "value": "Rubber" },
+            { "name": "Weight", "value": "5.4 kg (12 lb)" },
+            { "name": "Grip", "value": "Two handles" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Pets",
+      "code": "PETS",
+      "products": [
+        {
+          "name": "Pet house",
+          "description": "A large plastic house with an arched door and a roof vent. It wipes clean inside and out.",
+          "bdt": 11500, "stock": 7, "picture": "pet-house.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Cream" },
+            { "name": "Material", "value": "Plastic" },
+            { "name": "For", "value": "Dogs and cats" },
+            { "name": "Size", "value": "Large" }
+          ]
+        },
+        {
+          "name": "Pet carrier",
+          "description": "A hard carrier with a handle on top and a wire door. Wire windows on the sides let air through.",
+          "bdt": 5200, "usd": 52, "stock": 18, "picture": "pet-carrier.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Cream" },
+            { "name": "Material", "value": "Plastic and metal" },
+            { "name": "For", "value": "Dogs and cats" },
+            { "name": "Ventilation", "value": "Wire windows" }
+          ]
+        },
+        {
+          "name": "Small cat tree",
+          "description": "Two soft platforms on a sturdy base, with rope posts to scratch and a ball to bat.",
+          "bdt": 4600, "stock": 25, "picture": "cat-tree.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Grey" },
+            { "name": "Material", "value": "Plush and sisal" },
+            { "name": "For", "value": "Cats" },
+            { "name": "Size", "value": "Small" }
+          ]
+        },
+        {
+          "name": "Dog toy pair",
+          "description": "A ring with two bells inside and a ridged chew stick. The bumpy rubber is made to be chewed.",
+          "bdt": 1100, "usd": 11, "stock": 51, "picture": "dog-toys.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Blue" },
+            { "name": "Material", "value": "Rubber" },
+            { "name": "For", "value": "Dogs" },
+            { "name": "Pieces", "value": "2" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Tools",
+      "code": "TOOL",
+      "products": [
+        {
+          "name": "Click torque wrench",
+          "description": "Clicks when a bolt reaches the force you set, so it is not overtightened. The knurled orange grip stays put in the hand.",
+          "bdt": 4900, "usd": 49, "stock": 3, "picture": "torque-wrench.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Silver and orange" },
+            { "name": "Material", "value": "Steel" },
+            { "name": "Drive", "value": "1/4 inch" }
+          ]
+        },
+        {
+          "name": "Groove joint pliers",
+          "description": "Three pliers in three sizes, with jaws that slide to fit pipes and nuts. The grips are cushioned.",
+          "bdt": 3300, "usd": 33, "stock": 30, "picture": "pliers.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Black" },
+            { "name": "Material", "value": "Steel" },
+            { "name": "Pieces", "value": "3" }
+          ]
+        },
+        {
+          "name": "Utility knife",
+          "description": "A knife for boxes and everyday cutting, with a closed handle that guards the fingers. The blade locks in place while you work.",
+          "bdt": 850, "usd": 9, "stock": 60, "picture": "knife.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Black and silver" },
+            { "name": "Blade", "value": "Locking" },
+            { "name": "Handle", "value": "Closed loop" }
+          ]
+        },
+        {
+          "name": "Ratchet and socket set",
+          "description": "A ratcheting driver with six sockets and a row of screwdriver bits. Everything clips into one small case.",
+          "bdt": 2800, "usd": 28, "stock": 36, "picture": "socket-set.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Black and red" },
+            { "name": "Material", "value": "Steel" },
+            { "name": "Pieces", "value": "23" },
+            { "name": "Handle", "value": "Ratcheting" }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Home and table",
+      "code": "TABL",
+      "products": [
+        {
+          "name": "Ember cast iron pot",
+          "description": "A heavy pot that holds its heat well, for stews, soups and bread. The enamel needs no seasoning.",
+          "bdt": 7400, "stock": 15, "picture": "dutch-oven.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Orange" },
+            { "name": "Material", "value": "Cast iron" },
+            { "name": "Finish", "value": "Enamel" },
+            { "name": "Included", "value": "Lid" }
+          ]
+        },
+        {
+          "name": "River dinner set",
+          "description": "Dinner plates, side plates and bowls for six in a deep blue glaze.",
+          "bdt": 9200, "stock": 12, "picture": "dinner-set.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Blue" },
+            { "name": "Material", "value": "Stoneware" },
+            { "name": "Finish", "value": "Glazed" },
+            { "name": "Pieces", "value": "18" }
+          ]
+        },
+        {
+          "name": "Two-tone planter",
+          "description": "A simple round pot with a speckled glaze below and a matte rim above.",
+          "bdt": 1650, "usd": 17, "stock": 40, "picture": "planter.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Terracotta and beige" },
+            { "name": "Material", "value": "Stoneware" },
+            { "name": "Finish", "value": "Glazed" }
+          ]
+        },
+        {
+          "name": "Sea life wall clock",
+          "description": "A wall clock with fish and an octopus drawn in blue behind large numbers. It runs without ticking.",
+          "bdt": 1450, "usd": 15, "stock": 34, "picture": "clock.webp",
+          "specifications": [
+            { "name": "Colour", "value": "Black and blue" },
+            { "name": "Diameter", "value": "30 cm" },
+            { "name": "Movement", "value": "Silent" },
+            { "name": "Power source", "value": "AA battery" }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -24,7 +24,7 @@ paths:
 | Swagger UI, Scalar.AspNetCore           | Render that document at `/swagger` and `/scalar` (Development only) |
 | Microsoft.Extensions.Logging            | `ILogger<T>` with message templates; no third-party logging library |
 | OpenTelemetry                           | Logs/traces/metrics → OTLP collector → Loki/Tempo/Prometheus → Grafana |
-| Bogus                                   | Development data seeding (`DataSeeder`)                        |
+| Bogus                                   | Development users (`DataSeeder`)                               |
 | SonarAnalyzer.CSharp                    | Static analysis (warnings are errors)                          |
 | Testcontainers, Respawn, WebApplicationFactory | Integration tests against real PostgreSQL, Redis and Azurite |
 | ArchUnitNET                             | Architecture tests: layer dependency rules                     |

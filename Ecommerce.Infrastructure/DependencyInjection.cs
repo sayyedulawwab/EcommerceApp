@@ -5,6 +5,7 @@ using Ecommerce.Application.Abstractions.Storage;
 using Ecommerce.Application.Products;
 using Ecommerce.Domain.Abstractions;
 using Ecommerce.Infrastructure.Auth;
+using Ecommerce.Infrastructure.Data;
 using Ecommerce.Infrastructure.DomainEvents;
 using Ecommerce.Infrastructure.Emails;
 using Ecommerce.Infrastructure.Health;
@@ -59,6 +60,8 @@ public static class DependencyInjection
         AddPersistence(services, configuration);
         AddAuthentication(services);
         AddFileStorage(services);
+        // After the file storage: hosted services start in this order, and the seeder needs the container.
+        AddSampleData(services);
 
         // Status only: the endpoint is anonymous, so it never reports details or exceptions.
         // Without Redis the API still answers correctly, from the database (the Redis client fails fast, above):
@@ -90,6 +93,12 @@ public static class DependencyInjection
         // One data source for the app's lifetime: it owns the connection pool, and Dapper queries
         // open their connections from it. Created on first use, for the same reason as above.
         services.AddSingleton(_ => NpgsqlDataSource.Create(GetConnectionString()));
+    }
+
+    private static void AddSampleData(IServiceCollection services)
+    {
+        services.ConfigureOptions<SampleDataOptionsSetup>();
+        services.AddHostedService<SampleCatalogSeeder>();
     }
 
     private static void AddAuthentication(IServiceCollection services)

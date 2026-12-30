@@ -8,6 +8,7 @@
 #   variable group  ecommerce-<envName>   POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD (secret)
 #                                         JWT_SECRET_KEY (secret) PUBLIC_HOST REDIS_DATABASE;
 #                                         optional JWT_ISSUER JWT_AUDIENCE API_MEM_LIMIT SMOKE_INSECURE
+#                                         SEED_SAMPLE_CATALOG
 #   environment     ecommerce-<envName>   checks: branch control (refs/heads/main), exclusive lock
 parameters:
   - name: envName # staging | production
@@ -77,3 +78,4 @@ stages:
                     JWT_AUDIENCE: $(JWT_AUDIENCE)
                     API_MEM_LIMIT: $(API_MEM_LIMIT)
                     SMOKE_INSECURE: $(SMOKE_INSECURE)
+                    SEED_SAMPLE_CATALOG: $(SEED_SAMPLE_CATALOG)
