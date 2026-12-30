@@ -111,13 +111,10 @@ public sealed class SampleCatalog
         }
 
         using FileStream picture = File.OpenRead(picturePath);
+        ImageType type = Required(ImageType.Detect(picture), entry.Name);
+        ProductImage image = Required(ProductImage.Create(product.Id, type, picture.Length, [], createdOnUtc), entry.Name);
 
-        if (picture.Length > ProductImage.MaxSizeInBytes)
-        {
-            throw new InvalidDataException($"The picture '{entry.Picture}' of '{entry.Name}' is too large.");
-        }
-
-        return new SampleProduct(product, picturePath, Required(ImageType.Detect(picture), entry.Name));
+        return new SampleProduct(product, image, picturePath);
     }
 
     private static T Required<T>(Result<T> result, string entry)

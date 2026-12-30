@@ -49,6 +49,7 @@ BUNDLE_DIR="$(val BUNDLE_DIR)"
 PUBLIC_HOST="$(val PUBLIC_HOST)"
 STRATEGY="$(val STRATEGY bluegreen)"
 SMOKE_INSECURE="$(val SMOKE_INSECURE false)"
+SEED_SAMPLE_CATALOG="$(val SEED_SAMPLE_CATALOG false)"
 API_IMAGE="$(val API_IMAGE ecommerce-api)"
 MIGRATIONS_IMAGE="$(val MIGRATIONS_IMAGE ecommerce-migrations)"
 DEPLOY_ROOT="$(val DEPLOY_ROOT /opt/ecommerce)"
@@ -60,8 +61,7 @@ KEEP_IMAGES=6 # newest image tags kept per image, on top of every tag a kept rel
 [[ "$IMAGE_TAG" =~ ^[A-Za-z0-9_.-]+$ ]] || die "IMAGE_TAG has characters a Docker tag can not have: '$IMAGE_TAG'"
 [[ "$STRATEGY" == bluegreen || "$STRATEGY" == recreate ]] || die "STRATEGY must be bluegreen or recreate (got '$STRATEGY')"
 # The API refuses to start with any other value (.NET reads true and false in any case).
-SEED_SAMPLE_CATALOG_CHECK="$(val SEED_SAMPLE_CATALOG false)"
-[[ "${SEED_SAMPLE_CATALOG_CHECK,,}" =~ ^(true|false)$ ]] || die "SEED_SAMPLE_CATALOG must be true or false (got '$SEED_SAMPLE_CATALOG_CHECK')"
+[[ "${SEED_SAMPLE_CATALOG,,}" =~ ^(true|false)$ ]] || die "SEED_SAMPLE_CATALOG must be true or false (got '$SEED_SAMPLE_CATALOG')"
 [[ "$(val REDIS_DATABASE)" =~ ^[0-9]+$ ]] || die "REDIS_DATABASE must be a number (0-15), one per environment"
 [[ "$KEEP_RELEASES" =~ ^[0-9]+$ ]] && ((KEEP_RELEASES >= 2)) || KEEP_RELEASES=2
 # The API refuses to start with a shorter key; failing here keeps the running release untouched.

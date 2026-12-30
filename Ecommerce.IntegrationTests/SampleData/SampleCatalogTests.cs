@@ -25,7 +25,7 @@ public sealed class SampleCatalogTests
         Assert.Equal(48, catalog.Products.Count);
         Assert.Equal(48, catalog.Products.Select(sample => sample.Product.Name).Distinct().Count());
         Assert.All(catalog.NewCategories, category => Assert.Equal(4, catalog.Products.Count(sample => sample.Product.CategoryId == category.Id)));
-        Assert.All(catalog.Products, sample => Assert.Equal(ImageType.Webp, sample.PictureType));
+        Assert.All(catalog.Products, sample => Assert.Equal(ImageType.Webp, sample.Picture.ContentType));
         Assert.All(catalog.Products, sample => Assert.InRange(sample.Product.Specifications.Count, 3, 6));
         // At most 8 specification names in a category, so its filters stay short.
         Assert.All(

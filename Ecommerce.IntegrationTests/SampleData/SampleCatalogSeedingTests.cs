@@ -146,6 +146,35 @@ public sealed class SampleCatalogSeedingTests
         Assert.Equal(11, saves);
     }
 
+    // What the storage client throws when the time limit cuts a save off: the first one, or the second one after
+    // it had retried. The hook throws it in place of a 20 s wait.
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Startup_ShouldKeepTheProducts_WhenASaveIsCutOffByTheTimeLimit(bool retried)
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+        using var logs = new CapturingLoggerProvider();
+        Exception cutOff = retried ? new AggregateException(new OperationCanceledException()) : new OperationCanceledException();
+        var storage = new HookedFileStorage(_factory.Services.GetRequiredService<IFileStorage>())
+        {
+            AfterSave = () => Task.FromException(cutOff)
+        };
+
+        // Act
+        await using WebApplicationFactory<Program> factory = CreateSeedingFactory(builder =>
+        {
+            builder.ConfigureLogging(logging => logging.AddProvider(logs));
+            builder.ConfigureTestServices(services => services.AddSingleton<IFileStorage>(storage));
+        });
+        factory.CreateClient().Dispose();
+
+        // Assert
+        Assert.Equal(new Counts(Categories: 12, Products: 48, Pictures: 0, Users: 0), await CountAsync());
+        Assert.DoesNotContain(logs.Entries, entry => entry.Level == LogLevel.Error);
+    }
+
     [Fact]
     public async Task Startup_ShouldStartAndSaveNothing_WhenSavingFails_AndSeedOnTheNextStart()
     {

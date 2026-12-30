@@ -86,7 +86,7 @@ internal sealed class SampleCatalogSeeder(
         dbContext.Categories.AddRange(catalog.NewCategories);
         dbContext.Products.AddRange(catalog.Products.Select(sample => sample.Product));
 
-        await AddPicturesAsync(dbContext, catalog.Products, now, cancellationToken);
+        await AddPicturesAsync(dbContext, catalog.Products, cancellationToken);
 
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -101,7 +101,6 @@ internal sealed class SampleCatalogSeeder(
     private async Task AddPicturesAsync(
         ApplicationDbContext dbContext,
         IReadOnlyList<SampleProduct> samples,
-        DateTime createdOnUtc,
         CancellationToken cancellationToken)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -112,9 +111,7 @@ internal sealed class SampleCatalogSeeder(
             SampleProduct sample = samples[saved];
             await using FileStream file = File.OpenRead(sample.PicturePath);
 
-            ProductImage image = ProductImage.Create(sample.Product.Id, sample.PictureType, file.Length, [], createdOnUtc).Value;
-
-            if (!await TrySaveAsync(image, file, limit.Token, cancellationToken))
+            if (!await TrySaveAsync(sample.Picture, file, limit.Token, cancellationToken))
             {
                 logger.LogWarning(
                     "File storage is unavailable or too slow: {Saved} of {Total} sample products got their picture",
@@ -124,7 +121,7 @@ internal sealed class SampleCatalogSeeder(
                 return;
             }
 
-            dbContext.ProductImages.Add(image);
+            dbContext.ProductImages.Add(sample.Picture);
         }
     }
 
@@ -136,8 +133,10 @@ internal sealed class SampleCatalogSeeder(
 
             return result.IsSuccess;
         }
-        // The time limit above, not the app stopping.
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        // The time limit above, not the app stopping. When an earlier try of the storage client had already thrown,
+        // the client wraps the cancellation in an AggregateException.
+        catch (Exception exception) when (exception is OperationCanceledException or AggregateException
+            && !cancellationToken.IsCancellationRequested)
         {
             return false;
         }
