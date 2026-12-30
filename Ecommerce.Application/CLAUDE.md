@@ -69,7 +69,8 @@ public record DeleteCategoryCommand(Guid Id) : ICommand<Guid>;
 public record GetCategoriesQuery() : IQuery<IReadOnlyList<CategoryResponse>>;
 public record GetProductByIdQuery(Guid Id) : IQuery<ProductDetailResponse>;
 public record SearchProductQuery(Guid? CategoryId, decimal? MinPrice, decimal? MaxPrice, string? Keyword,
-    int Page, int PageSize, string? SortColumn, string? SortOrder, string? Market) : IQuery<PagedList<ProductResponse>>;
+    int Page, int PageSize, string? SortColumn, string? SortOrder, string? Market,
+    List<string>? Spec = null) : IQuery<PagedList<ProductResponse>>;
 
 // Nested line items: a small record in the same file
 public record OrderStockItem(Guid ProductId, int Quantity);
@@ -255,7 +256,7 @@ Rules:
 ## Caching
 
 - Handlers inject **`HybridCache`** (from `Microsoft.Extensions.Caching.Abstractions`) directly. It is already an abstraction with a replaceable implementation, like `ILogger<T>`, so there is no wrapper port. Infrastructure registers the implementation (see its guide).
-- **Cached queries** build the key inline in the `GetOrCreateAsync` call from the normalized values the query uses (`$"products:v3:{market}:{page}:{pageSize}:{sortColumn}:{sortOrder}:{categoryId}:{minPrice}:{maxPrice}"`, invariant culture; raise the version whenever the cached shape changes, because two releases share Redis during a deploy), never from raw request text, so two requests for the same page share an entry and random input can't flood the cache. Free text is the unbounded part of a key: `SearchProduct` skips the cache when a keyword is present. They call `cache.GetOrCreateAsync(key, factory, tags: [ProductCache.Tag], cancellationToken: ...)`; the factory runs the query on a miss. Cached types must round-trip through `System.Text.Json` (public `init`/`set` properties).
+- **Cached queries** build the key inline in the `GetOrCreateAsync` call from the normalized values the query uses (`$"products:v3:{market}:{page}:{pageSize}:{sortColumn}:{sortOrder}:{categoryId}:{minPrice}:{maxPrice}"`, invariant culture; raise the version whenever the cached shape changes, because two releases share Redis during a deploy), never from raw request text, so two requests for the same page share an entry and random input can't flood the cache. Free text is the unbounded part of a key: `SearchProduct` skips the cache when a keyword or a specification filter (`spec`) is present. `GetProductFilters` is cached per category and market (`products:filters:v1:...`), under the product tag. They call `cache.GetOrCreateAsync(key, factory, tags: [ProductCache.Tag], cancellationToken: ...)`; the factory runs the query on a miss. Cached types must round-trip through `System.Text.Json` (public `init`/`set` properties).
 - **Writes that affect cached data** call `await ProductCache.ClearAsync(cache, logger, cancellationToken);` **after** `SaveChangesAsync` (Add/Edit/Delete product, add and delete a picture, PlaceOrder, CancelOrder). It calls `RemoveByTagAsync` and, if that throws, logs a warning instead of failing: the data is already saved, so the request succeeds and stale entries expire on their own. Give a new module its own tag constant.
 - `HybridCache` has no cross-instance invalidation for the in-memory layer (see the root guide's Known Quirks).
 

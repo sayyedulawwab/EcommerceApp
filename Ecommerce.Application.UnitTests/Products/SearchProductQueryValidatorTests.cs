@@ -1,4 +1,5 @@
 using Ecommerce.Application.Products.SearchProduct;
+using Ecommerce.Domain.Products;
 using FluentValidation.Results;
 
 namespace Ecommerce.Application.UnitTests.Products;
@@ -143,5 +144,63 @@ public class SearchProductQueryValidatorTests
         ValidationResult result = Validator.Validate(ValidQuery with { Keyword = keyword });
 
         ValidationAssert.HasSingleError(result, nameof(SearchProductQuery.Keyword));
+    }
+
+    [Theory]
+    [InlineData("Colour:Red")]
+    [InlineData(" Colour : Red ")]
+    [InlineData("Ratio:4:3")]
+    [InlineData("Note:\"100%\" \\")]
+    public void Validate_Should_ReturnNoErrors_WhenSpecificationFilterHasANameAndAValue(string filter)
+    {
+        ValidationResult result = Validator.Validate(ValidQuery with { Spec = [filter] });
+
+        Assert.True(result.IsValid);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("Colour")]
+    [InlineData(":Red")]
+    [InlineData("Colour:")]
+    [InlineData(" :Red")]
+    [InlineData("Colour: ")]
+    [InlineData("Colour:a\0b")]
+    public void Validate_Should_ReturnError_WhenSpecificationFilterIsNotNameAndValue(string? filter)
+    {
+        ValidationResult result = Validator.Validate(ValidQuery with { Spec = ["Colour:Red", filter!] });
+
+        ValidationAssert.HasSingleError(result, nameof(SearchProductQuery.Spec));
+    }
+
+    [Theory]
+    [InlineData(ProductSpecification.MaxNameLength, ProductSpecification.MaxValueLength, true)]
+    [InlineData(ProductSpecification.MaxNameLength + 1, 1, false)]
+    [InlineData(1, ProductSpecification.MaxValueLength + 1, false)]
+    public void Validate_Should_LimitTheNameAndValueOfASpecificationFilter(int nameLength, int valueLength, bool valid)
+    {
+        string filter = $"{new string('n', nameLength)}:{new string('v', valueLength)}";
+
+        ValidationResult result = Validator.Validate(ValidQuery with { Spec = [filter] });
+
+        Assert.Equal(valid, result.IsValid);
+    }
+
+    [Fact]
+    public void Validate_Should_ReturnNoErrors_WhenThereAreAsManySpecificationFiltersAsAllowed()
+    {
+        ValidationResult result = Validator.Validate(ValidQuery with { Spec = [.. Enumerable.Repeat("Colour:Red", SearchProductQueryValidator.MaxSpecificationFilters)] });
+
+        Assert.True(result.IsValid);
+    }
+
+    [Fact]
+    public void Validate_Should_ReturnError_WhenThereAreTooManySpecificationFilters()
+    {
+        ValidationResult result = Validator.Validate(ValidQuery with { Spec = [.. Enumerable.Repeat("Colour:Red", SearchProductQueryValidator.MaxSpecificationFilters + 1)] });
+
+        ValidationAssert.HasSingleError(result, nameof(SearchProductQuery.Spec));
+        Assert.Equal("At most 10 specification filters are allowed", result.Errors[0].ErrorMessage);
     }
 }

@@ -16,8 +16,9 @@ internal sealed class SearchProductQueryHandler(
         int pageSize = request.PageSize > 0 ? request.PageSize : 10;
 
         // A keyword is free text, so it would put a new entry in the cache for every distinct word anyone sends.
-        // Keyword searches skip the cache; the trigram index keeps them cheap.
-        if (!string.IsNullOrWhiteSpace(request.Keyword))
+        // Keyword searches skip the cache; the trigram index keeps them cheap. Specification filters are free text
+        // too, and anyone can invent combinations of them, so they skip it as well.
+        if (!string.IsNullOrWhiteSpace(request.Keyword) || request.Spec is { Count: > 0 })
         {
             ProductSearchResult searchResult = await productQueryRepository.SearchAsync(request, page, pageSize, cancellationToken);
 

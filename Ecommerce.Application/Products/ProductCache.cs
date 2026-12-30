@@ -3,7 +3,7 @@ using Microsoft.Extensions.Logging;
 
 namespace Ecommerce.Application.Products;
 
-// Every cached product search carries this tag, so one call clears them all.
+// Every cached product search and list of filters carries this tag, so one call clears them all.
 internal static class ProductCache
 {
     public const string Tag = "products";

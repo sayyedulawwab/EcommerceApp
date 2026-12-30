@@ -20,7 +20,7 @@ Before you deploy a tag's code anywhere, upgrade the packages that the error nam
 
 ## Features
 
-- **Products:** add, edit, delete, get by id (with its specifications, pictures and reviews), and search with filtering, sorting, paging and Redis caching (HybridCache: in-memory in front of Redis, cleared by tag)
+- **Products:** add, edit, delete, get by id (with its specifications, pictures and reviews), and search with filtering (also by specification), sorting, paging and Redis caching (HybridCache: in-memory in front of Redis, cleared by tag), and the specification filters of a category with a count per value
 - **Product pictures:** up to 5 per product (JPEG, PNG or WebP, at most 5 MB), added and deleted by admins, readable by anyone
 - **Categories:** add, edit, delete, list, and get by id
 - **Orders:** place an order for the signed-in user (with an optional coupon), cancel it before payment, and list the user's own orders
@@ -143,6 +143,7 @@ The tokens are in `HttpOnly` cookies that page scripts can't read, so this is ho
 | Method | Route                    | Description                                                    |
 | ------ | ------------------------ | -------------------------------------------------------------- |
 | GET    | `/api/v1/products`       | Search products (paged)                                         |
+| GET    | `/api/v1/products/filters` | The specification names and values of a category, with counts |
 | GET    | `/api/v1/products/{id}`  | Get a product with its specifications, pictures and reviews     |
 | POST   | `/api/v1/products` 🛡️    | Add a product                                                   |
 | PUT    | `/api/v1/products/{id}` 🛡️ | Edit a product                                                |
@@ -158,6 +159,10 @@ Staging and production have no file storage set up yet, so a valid upload answer
 Search query parameters: `page`, `pageSize`, `categoryId`, `minPrice`, `maxPrice`, `keyword` (case-insensitive name match), `sortColumn` (`Name`, `PriceAmount`, `CreatedOnUtc`), `sortOrder` (`asc`, `desc`) and `market` (`Bangladesh` or `International`, matched exactly).
 
 With `market`, the list holds only products with a price in that market (BDT for `Bangladesh`, USD for `International`), and `minPrice`, `maxPrice` and the `PriceAmount` sort use that price. Without it, every product is listed, and `minPrice`, `maxPrice` or `sortColumn=PriceAmount` is a 400. Each product comes with both prices either way.
+
+`spec` filters by specification, as `name:value`, and can be repeated up to 10 times: `spec=Colour:Red&spec=Colour:Blue&spec=Capacity:1.7%20L`. Values of the same name are alternatives, and every name must match. The first colon separates the two, so a value may contain one. Names and values are matched exactly, case included.
+
+`GET /api/v1/products/filters?categoryId=&market=` answers `[{ name, values: [{ value, count }] }]` for one category: at most 8 names, the most used first, with at most 20 values each, and equal counts in text order. `categoryId` is required, and an unknown one gives an empty list. With `market`, only products with a price in it are counted.
 
 ```json
 POST /api/v1/products

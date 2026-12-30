@@ -12,4 +12,6 @@ public record SearchProductRequest
     public string? SortColumn { get; init; }
     public string? SortOrder { get; init; }
     public string? Market { get; init; }
+    // Repeated in the address: spec=Colour:Red&spec=Capacity:1.7 L.
+    public List<string>? Spec { get; init; }
 }
