@@ -24,6 +24,11 @@ public static class OrderErrors
         $"An order can have at most {OrderQuoteCalculator.MaxItems} items",
         HttpStatusCode.BadRequest);
 
+    public static readonly Error EmptyClientOrderId = new(
+        "Order.EmptyClientOrderId",
+        "The client order id can't be empty",
+        HttpStatusCode.BadRequest);
+
     public static readonly Error PaymentMethodNotAvailable = new(
         "Order.PaymentMethodNotAvailable",
         "This payment method isn't available in this market",

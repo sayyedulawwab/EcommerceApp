@@ -326,8 +326,8 @@ public sealed class PlaceOrderTests
 
         Assert.Equal(HttpStatusCode.Created, (await PostAsync(client, request)).StatusCode);
 
-        // Act
-        HttpResponseMessage response = await PostAsync(client, request);
+        // Act: another order, so with its own id.
+        HttpResponseMessage response = await PostAsync(client, request with { ClientOrderId = Guid.CreateVersion7() });
 
         // Assert
         await AssertProblemAsync(response, HttpStatusCode.Conflict, "Coupon.UsageLimitReached");
@@ -467,7 +467,7 @@ public sealed class PlaceOrderTests
 
     private static string Body(string items, string rest)
     {
-        return "{\"market\":\"Bangladesh\",\"paymentMethod\":\"CashOnDelivery\",\"address\":{\"fullName\":\"Ayesha\",\"phone\":\"0170\","
+        return "{\"clientOrderId\":\"0193a000-0000-7000-8000-00000000000a\",\"market\":\"Bangladesh\",\"paymentMethod\":\"CashOnDelivery\",\"address\":{\"fullName\":\"Ayesha\",\"phone\":\"0170\","
             + $"\"line1\":\"Road\",\"city\":\"Dhaka\",\"country\":\"BD\"}},{items},{rest}}}";
     }
 

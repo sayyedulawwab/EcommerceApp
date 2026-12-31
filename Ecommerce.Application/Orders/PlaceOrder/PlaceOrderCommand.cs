@@ -14,4 +14,6 @@ public record PlaceOrderCommand(
     string PaymentMethod,
     OrderAddress Address,
     decimal ExpectedTotal,
-    string? CouponCode = null) : ICommand<Guid>;
+    // Made by the client once for each order it means to place, and sent again with every retry.
+    Guid ClientOrderId,
+    string? CouponCode = null) : ICommand<PlacedOrderResponse>;

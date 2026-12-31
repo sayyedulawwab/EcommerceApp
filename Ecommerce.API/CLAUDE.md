@@ -83,7 +83,7 @@ Rules:
 
 | Operation             | Response                                                                 |
 | --------------------- | ------------------------------------------------------------------------ |
-| Create (POST)         | 201: `Created(string.Empty, new IdResponse(result.Value))`                |
+| Create (POST)         | 201: `Created(string.Empty, new IdResponse(result.Value))`. An order sent again (same `clientOrderId`): 200 with the first order's id |
 | Get / list / search   | 200: `Ok(result.Value)`                                                   |
 | Update (PUT)          | 200: `Ok(new IdResponse(result.Value))`                                   |
 | Delete (DELETE)       | 200: `Ok(new IdResponse(result.Value))`; a picture: 204, no body          |

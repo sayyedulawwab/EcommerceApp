@@ -86,6 +86,12 @@ public static class OrderPlacementService
             return Result.Failure(OrderErrors.InvalidQuantity);
         }
 
+        // Every order with the same empty id would pass for a repeat of the first.
+        if (checkout.ClientOrderId == Guid.Empty)
+        {
+            return Result.Failure(OrderErrors.EmptyClientOrderId);
+        }
+
         return Countries.IsDeliveredTo(checkout.Address.Country, checkout.Market)
             ? Result.Success()
             : Result.Failure(OrderErrors.CountryNotInMarket);

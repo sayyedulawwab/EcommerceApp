@@ -10,6 +10,7 @@ public class PlaceOrderCommandValidator : AbstractValidator<PlaceOrderCommand>
     public PlaceOrderCommandValidator()
     {
         RuleFor(c => c.UserId).NotEmpty();
+        RuleFor(c => c.ClientOrderId).NotEmpty();
         RuleFor(c => c.Market).NotNull();
         RuleFor(c => c.Market).ValidMarket();
         // Exact names, the ones GET /api/v1/shop/settings lists. Enum.TryParse would also take numbers.

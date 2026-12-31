@@ -77,10 +77,10 @@ public record SearchProductQuery(Guid? CategoryId, decimal? MinPrice, decimal? M
 
 // Nested line items: a small record in the same file
 public record OrderStockItem(Guid ProductId, int Quantity);
-public record PlaceOrderCommand(Guid UserId, string Market, List<OrderStockItem> Items, ...) : ICommand<Guid>;
+public record PlaceOrderCommand(Guid UserId, string Market, List<OrderStockItem> Items, ...) : ICommand<PlacedOrderResponse>;
 ```
 
-- **Write commands return `Guid`**: the affected entity's id (create, edit and delete alike). The exception is `DeleteProductImageCommand`, an `ICommand` with no value (204).
+- **Write commands return `Guid`**: the affected entity's id (create, edit and delete alike). The exceptions are `DeleteProductImageCommand`, an `ICommand` with no value (204), and `PlaceOrderCommand`, whose `PlacedOrderResponse` also says whether the order had been placed before.
 - List queries return `IReadOnlyList<{Entity}Response>`. Single-item queries return `{Entity}Response`, or `{Entity}DetailResponse` when one item has more fields than the list (`ProductDetailResponse` adds `specifications`). Paged queries return `PagedList<{Entity}Response>`.
 - The acting user is a command field (`Guid UserId`) supplied by the controller from JWT claims.
 - Login is a command (`LoginUserCommand : ICommand<AuthTokensResponse>`) because it stores a refresh token (and may rehash the password). Queries stay read-only.

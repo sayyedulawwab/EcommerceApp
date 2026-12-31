@@ -23,13 +23,15 @@ public class OrdersController() : ControllerBase
 
     [MapToApiVersion(1)]
     [HttpPost]
+    // 200 when an earlier request already placed this order.
+    [ProducesResponseType(typeof(IdResponse), StatusCodes.Status200OK, "application/json")]
     [ProducesResponseType(typeof(IdResponse), StatusCodes.Status201Created, "application/json")]
     [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status401Unauthorized, "application/problem+json")]
     [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status403Forbidden, "application/problem+json")]
     [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status404NotFound, "application/problem+json")]
     [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status409Conflict, "application/problem+json")]
-    public async Task<IActionResult> PlaceOrder([FromBody] PlaceOrderRequest request, ICommandHandler<PlaceOrderCommand, Guid> handler, CancellationToken cancellationToken)
+    public async Task<IActionResult> PlaceOrder([FromBody] PlaceOrderRequest request, ICommandHandler<PlaceOrderCommand, PlacedOrderResponse> handler, CancellationToken cancellationToken)
     {
         Claim? userIdClaim = User?.FindFirst(ClaimTypes.NameIdentifier);
         if (userIdClaim == null || string.IsNullOrEmpty(userIdClaim.Value))
@@ -52,16 +54,19 @@ public class OrdersController() : ControllerBase
             request.PaymentMethod,
             new OrderAddress(address.FullName, address.Phone, address.Line1, address.Line2, address.City, address.PostalCode, address.Country),
             request.ExpectedTotal,
+            request.ClientOrderId,
             request.CouponCode);
 
-        Result<Guid> result = await handler.HandleAsync(command, cancellationToken);
+        Result<PlacedOrderResponse> result = await handler.HandleAsync(command, cancellationToken);
 
         if (result.IsFailure)
         {
             return result.Error.ToActionResult();
         }
 
-        return Created(string.Empty, new IdResponse(result.Value));
+        var id = new IdResponse(result.Value.Id);
+
+        return result.Value.IsRepeat ? Ok(id) : Created(string.Empty, id);
     }
 
     // A POST because the body holds a list. It changes nothing.

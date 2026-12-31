@@ -18,7 +18,9 @@ internal static class OrderData
             [.. items.Select(item => new PlaceOrderProductRequest(item.ProductId, item.Quantity))],
             "CashOnDelivery",
             Address,
-            expectedTotal);
+            expectedTotal,
+            // A new order each time. A test of a repeat sends the same request again.
+            Guid.CreateVersion7());
     }
 
     // Asks for the quote first and places at its total, as a shop does.

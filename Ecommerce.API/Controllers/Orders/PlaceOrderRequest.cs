@@ -22,4 +22,6 @@ public record PlaceOrderRequest(
     PlaceOrderAddressRequest Address,
     // Without this a left-out total would read as 0.
     [property: JsonRequired] decimal ExpectedTotal,
+    // Made by the client once for each order, and sent again with every retry. An empty one is refused.
+    [property: JsonRequired] Guid ClientOrderId,
     string? CouponCode = null);

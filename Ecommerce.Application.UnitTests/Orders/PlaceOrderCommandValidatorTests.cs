@@ -41,6 +41,14 @@ public class PlaceOrderCommandValidatorTests
         ValidationAssert.HasSingleError(result, nameof(PlaceOrderCommand.UserId));
     }
 
+    [Fact]
+    public void Validate_Should_ReturnError_WhenTheClientOrderIdIsEmpty()
+    {
+        ValidationResult result = Validator.Validate(CreateCommand() with { ClientOrderId = Guid.Empty });
+
+        ValidationAssert.HasSingleError(result, nameof(PlaceOrderCommand.ClientOrderId));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("bangladesh")]
@@ -197,6 +205,6 @@ public class PlaceOrderCommandValidatorTests
     private static PlaceOrderCommand CreateCommand()
     {
         return new PlaceOrderCommand(
-            Guid.CreateVersion7(), "Bangladesh", [new OrderStockItem(Guid.CreateVersion7(), 2)], "CashOnDelivery", CreateAddress(), 300m);
+            Guid.CreateVersion7(), "Bangladesh", [new OrderStockItem(Guid.CreateVersion7(), 2)], "CashOnDelivery", CreateAddress(), 300m, Guid.CreateVersion7());
     }
 }

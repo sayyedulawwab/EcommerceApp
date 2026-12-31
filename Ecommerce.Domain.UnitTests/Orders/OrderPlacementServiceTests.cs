@@ -187,6 +187,18 @@ public class OrderPlacementServiceTests
     }
 
     [Fact]
+    public void Place_Should_ReturnEmptyClientOrderId_WhenTheIdIsEmpty()
+    {
+        Product keyboard = CreateProduct(100m, Currency.Bdt, quantity: 10);
+        OrderCheckout checkout = Checkout(Market.Bangladesh, fee: 0m, expectedTotal: 100m) with { ClientOrderId = Guid.Empty };
+
+        Result<Order> result = Place([(keyboard, 1)], coupon: null, checkout);
+
+        Assert.Equal(OrderErrors.EmptyClientOrderId, result.Error);
+        Assert.Equal(10, keyboard.Quantity);
+    }
+
+    [Fact]
     public void Place_Should_ReturnEmpty_WhenThereAreNoItems()
     {
         Result<Order> result = Place([], coupon: null, Checkout(Market.Bangladesh, fee: 0m, expectedTotal: 0m));
@@ -265,7 +277,8 @@ public class OrderPlacementServiceTests
             PaymentMethod.CashOnDelivery,
             CreateAddress(market == Market.Bangladesh ? "BD" : "US"),
             fee,
-            expectedTotal);
+            expectedTotal,
+            Guid.CreateVersion7());
     }
 
     private static Address CreateAddress(string country)

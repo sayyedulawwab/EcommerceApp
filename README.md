@@ -245,13 +245,16 @@ POST /api/v1/orders
     "postalCode": "1205",
     "country": "BD"
   },
-  "expectedTotal": 10000
+  "expectedTotal": 10000,
+  "clientOrderId": "0198a1f0-6c1e-7b3a-9d2f-4e5a6b7c8d9e"
 }
 ```
 
-**Changed for clients:** `items` replaces `orderItems`, and `market`, `paymentMethod`, `address` and `expectedTotal` are required.
+**Changed for clients:** `items` replaces `orderItems`, and `market`, `paymentMethod`, `address`, `expectedTotal` and `clientOrderId` are required.
 
-The answer is 201 with the order's `id`. `couponCode`, `line2` and `postalCode` are optional. The limits are 100 characters for `fullName` and `city`, 20 for `phone` and `postalCode`, and 200 for each address line.
+`clientOrderId` is a GUID the client makes once for each order, when checkout opens, and sends again with every retry. The first request is answered 201 with the order's `id`. The same user sending the same `clientOrderId` again gets 200 with that `id` and nothing is placed, even if the price, the stock or the coupon has changed since. So a new order needs a new one. The repeat must still be a valid request (400 otherwise).
+
+`couponCode`, `line2` and `postalCode` are optional. The limits are 100 characters for `fullName` and `city`, 20 for `phone` and `postalCode`, and 200 for each address line.
 
 - Prices are the ones in the market's currency. The amounts are calculated as for the quote below, and `expectedTotal` is the total the customer was shown: when a price, the coupon or the delivery fee has moved since, the answer is 409 `Order.TotalChanged` and nothing is placed.
 - `Bangladesh` delivers to the country `BD` only, `International` to every other ISO 3166-1 alpha-2 code (400 on `address.country`).

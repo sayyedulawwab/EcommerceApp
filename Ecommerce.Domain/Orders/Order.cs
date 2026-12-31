@@ -34,6 +34,8 @@ public sealed class Order : AggregateRoot<OrderId>
     public PaymentMethod PaymentMethod { get; private set; }
     // Null for an order placed before orders had an address.
     public Address? ShippingAddress { get; private set; }
+    // A user has one order for each. Null for an order placed before clients sent one.
+    public Guid? ClientOrderId { get; private set; }
     public OrderStatus Status { get; private set; }
     public DateTime CreatedOnUtc { get; private set; }
     public DateTime? UpdatedOnUtc { get; private set; }
@@ -57,6 +59,7 @@ public sealed class Order : AggregateRoot<OrderId>
             Market = checkout.Market,
             PaymentMethod = checkout.PaymentMethod,
             ShippingAddress = checkout.Address,
+            ClientOrderId = checkout.ClientOrderId,
         };
 
         foreach (OrderQuoteLine line in quote.Lines)

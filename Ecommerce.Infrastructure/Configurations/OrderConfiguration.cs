@@ -86,5 +86,10 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
             .WithMany()
             .HasForeignKey(order => order.UserId);
 
+        // Of two requests that send the same order at once, one can't save. PostgreSQL treats nulls as
+        // different from each other, so orders without a client order id don't collide.
+        builder.HasIndex(order => new { order.UserId, order.ClientOrderId })
+            .IsUnique();
+
     }
 }

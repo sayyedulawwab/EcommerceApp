@@ -129,6 +129,10 @@ namespace Ecommerce.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("cancelled_on_utc");
 
+                    b.Property<Guid?>("ClientOrderId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_order_id");
+
                     b.Property<Guid?>("CouponId")
                         .HasColumnType("uuid")
                         .HasColumnName("coupon_id");
@@ -178,8 +182,9 @@ namespace Ecommerce.Infrastructure.Migrations
                     b.HasIndex("CouponId")
                         .HasDatabaseName("ix_orders_coupon_id");
 
-                    b.HasIndex("UserId")
-                        .HasDatabaseName("ix_orders_user_id");
+                    b.HasIndex("UserId", "ClientOrderId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_orders_user_id_client_order_id");
 
                     b.ToTable("orders", (string)null);
                 });
