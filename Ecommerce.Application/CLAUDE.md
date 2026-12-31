@@ -1,6 +1,6 @@
 # Ecommerce.Application — Conventions
 
-Use-case layer: commands, queries, handlers, validators, responses, and the ports (interfaces) that Infrastructure implements. It references **Domain only**, plus EF Core (for `DbSet<T>` and LINQ), FluentValidation, Scrutor, `Microsoft.Extensions.Logging.Abstractions` and `Microsoft.Extensions.Caching.Abstractions` (for `HybridCache`). It does not reference Dapper, Npgsql or Redis.
+Use-case layer: commands, queries, handlers, validators, responses, and the ports (interfaces) that Infrastructure implements. It references **Domain only**, plus EF Core (for `DbSet<T>` and LINQ), FluentValidation, Scrutor, `Microsoft.Extensions.Options`, `Microsoft.Extensions.Logging.Abstractions` and `Microsoft.Extensions.Caching.Abstractions` (for `HybridCache`). It does not reference Dapper, Npgsql or Redis.
 
 ## Folder layout
 
@@ -22,8 +22,11 @@ Exceptions/    ConcurrencyException
     {...}Handler.cs
     {...}Validator.cs            commands only
     {Feature}Response.cs         feature-specific response, if any
+Shop/          ShopOptions (+ Validator), MarketPaymentMethods (which methods a market offers), GetShopSettings
 DependencyInjection.cs           AddApplication()
 ```
+
+Settings that a use case reads are an options class here, taken as `IOptions<T>` (`ShopOptions`). Infrastructure binds and registers it, with its validator.
 
 ---
 

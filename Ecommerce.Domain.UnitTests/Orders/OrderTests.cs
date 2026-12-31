@@ -60,7 +60,7 @@ public class OrderTests
     {
         Order order = CreateOrder();
         Product product = CreateProduct(100m, Currency.Usd);
-        Product.Update(product, product.Name, product.Description, ProductPrices.Create(1500m, 20m).Value, [], product.Quantity, product.CategoryId, UtcNow);
+        Product.Update(product, product.Name, product.Description, ProductPrices.Create(1500m, 20m).Value, [], product.Quantity, product.Quantity, product.CategoryId, UtcNow);
 
         order.AddOrderItem(product, 2, UtcNow);
 

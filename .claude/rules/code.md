@@ -59,10 +59,11 @@ Each module uses the same name in every layer (plural folders in Domain, Applica
 | ------------ | --------------------- | -------------------------------------------------------- |
 | `Categories` | `Category`            | Add, Edit, Delete, GetCategories, GetCategoryById        |
 | `Products`   | `Product`, `ProductImage` | Add, Edit, Delete, GetProductById (with specifications, pictures and reviews), SearchProduct (Dapper, paged, cached except keyword and specification searches, trigram-indexed keyword), GetProductFilters (a category's specification values with counts; Dapper, cached), AddProductImage, DeleteProductImage, GetProductImage |
-| `Orders`     | `Order` → `OrderItem` | PlaceOrder (optional coupon), CancelOrder, SearchOrders (the user's own; paged, sorted, filtered) |
+| `Orders`     | `Order` → `OrderItem` | PlaceOrder (optional coupon), GetOrderQuote (what a cart costs in a market; anonymous without a coupon; changes nothing), CancelOrder, SearchOrders (the user's own; paged, sorted, filtered) |
 | `Coupons`    | `Coupon`              | Add, Edit, Delete, GetCoupons (admins only)               |
 | `Reviews`    | `Review`              | AddReview                                                |
 | `Users`      | `User`, `RefreshToken` | Register (command), Login (command → access + refresh token), Refresh, Logout (exposed via `AuthController`), GetCurrentUser (`UsersController`) |
+| `Shop`       | none                  | GetShopSettings (currency, delivery fee and payment methods per market, from configuration) |
 | `Shared`     | `Money`, `Currency`, `Market` | Value objects reused across aggregates           |
 
 ## Naming Conventions

@@ -10,7 +10,7 @@ public class ProductCommandValidatorTests
     private static readonly AddProductCommandValidator AddValidator = new();
     private static readonly EditProductCommandValidator EditValidator = new();
     private static readonly AddProductCommand ValidAddCommand = new("Keyboard", "Mechanical keyboard", 5500m, 49.99m, 10, Guid.CreateVersion7());
-    private static readonly EditProductCommand ValidEditCommand = new(Guid.CreateVersion7(), "Keyboard", "Mechanical keyboard", 5500m, 49.99m, 10, Guid.CreateVersion7());
+    private static readonly EditProductCommand ValidEditCommand = new(Guid.CreateVersion7(), "Keyboard", "Mechanical keyboard", 5500m, 49.99m, 10, 10, Guid.CreateVersion7());
 
     [Fact]
     public void Validate_Should_ReturnNoErrors_WhenCommandsAreValid()
@@ -88,6 +88,12 @@ public class ProductCommandValidatorTests
     {
         ValidationAssert.HasSingleError(AddValidator.Validate(ValidAddCommand with { Quantity = -1 }), nameof(AddProductCommand.Quantity));
         ValidationAssert.HasSingleError(EditValidator.Validate(ValidEditCommand with { Quantity = -1 }), nameof(EditProductCommand.Quantity));
+    }
+
+    [Fact]
+    public void Validate_Should_ReturnError_WhenExpectedQuantityIsNegative()
+    {
+        ValidationAssert.HasSingleError(EditValidator.Validate(ValidEditCommand with { ExpectedQuantity = -1 }), nameof(EditProductCommand.ExpectedQuantity));
     }
 
     [Fact]

@@ -1,5 +1,6 @@
 ﻿using Ecommerce.Application.Abstractions.Data;
 using Ecommerce.Application.Abstractions.Messaging;
+using Ecommerce.Application.Exceptions;
 using Ecommerce.Domain.Abstractions;
 using Ecommerce.Domain.Categories;
 using Ecommerce.Domain.Products;
@@ -48,6 +49,7 @@ internal sealed class EditProductCommandHandler(
             prices.Value,
             [.. specifications.Select(specification => specification.Value)],
             request.Quantity,
+            request.ExpectedQuantity,
             new CategoryId(request.CategoryId),
             timeProvider.GetUtcNow().UtcDateTime);
 
@@ -56,7 +58,26 @@ internal sealed class EditProductCommandHandler(
             return Result.Failure<Guid>(updateResult.Error);
         }
 
-        await dbContext.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await dbContext.SaveChangesAsync(cancellationToken);
+        }
+        catch (ConcurrencyException)
+        {
+            // The row changed after it was read above. An order changes the stock, but another edit may not,
+            // so look before saying that the stock changed.
+            int? storedQuantity = await dbContext.Products
+                .Where(stored => stored.Id == product.Id)
+                .Select(stored => (int?)stored.Quantity)
+                .SingleOrDefaultAsync(cancellationToken);
+
+            if (storedQuantity is null || storedQuantity == request.ExpectedQuantity)
+            {
+                throw;
+            }
+
+            return Result.Failure<Guid>(ProductErrors.StockChanged);
+        }
 
         await ProductCache.ClearAsync(cache, logger, cancellationToken);
 

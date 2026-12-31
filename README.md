@@ -23,7 +23,8 @@ Before you deploy a tag's code anywhere, upgrade the packages that the error nam
 - **Products:** add, edit, delete, get by id (with its specifications, pictures and reviews), and search with filtering (also by specification), sorting, paging and Redis caching (HybridCache: in-memory in front of Redis, cleared by tag), and the specification filters of a category with a count per value
 - **Product pictures:** up to 5 per product (JPEG, PNG or WebP, at most 5 MB), added and deleted by admins, readable by anyone
 - **Categories:** add, edit, delete, list, and get by id
-- **Orders:** place an order for the signed-in user (with an optional coupon), cancel it before payment, and list the user's own orders
+- **Orders:** ask what a cart costs in a market, place an order for the signed-in user (with an optional coupon), cancel it before payment, and list the user's own orders
+- **Shop settings:** each market's currency, delivery fee and payment methods, readable by anyone
 - **Reviews:** rate (1–5) and comment on a product
 - **Users:** register, log in and read the signed-in user's profile (bcrypt-hashed passwords, 15-minute JWT access tokens and rotating refresh tokens in HttpOnly cookies, a CSRF header check, per-IP sliding-window rate limits on `/auth`, emails stored lowercase)
 
@@ -182,7 +183,26 @@ POST /api/v1/products
 
 `specifications` is optional: up to 20 `name` and `value` pairs of text, returned by `GET /api/v1/products/{id}` in the order given (the list doesn't carry them). A name is at most 40 characters without a colon, a value at most 100, spaces at both ends are removed, and a product can't have the same name twice (ignoring case). `PUT` replaces the list, so leaving it out empties it.
 
+`PUT` also needs `expectedQuantity`, the stock the product had when it was loaded: `quantity` replaces the stock, and orders may have taken some since. When the stock is no longer that number, the answer is 409 `Product.StockChanged` and nothing is saved.
+
 A product has a price in Bangladeshi taka (`priceBdt`), in US dollars (`priceUsd`), or both. Adding and editing need both fields in the body, and `null` means no price in that currency. At least one must be set, greater than 0, with at most 2 decimal places.
+
+### Shop
+
+| Method | Route                   | Description                                        |
+| ------ | ----------------------- | -------------------------------------------------- |
+| GET    | `/api/v1/shop/settings` | Currency, delivery fee and payment methods per market |
+
+```json
+[
+  { "market": "Bangladesh", "currency": "BDT", "deliveryFee": 100, "paymentMethods": ["CashOnDelivery"] },
+  { "market": "International", "currency": "USD", "deliveryFee": 20, "paymentMethods": [] }
+]
+```
+
+The payment methods are `CashOnDelivery` and `Online`. No market offers `Online` yet, and an empty list means the market has no way to pay. The fees are in `appsettings.json` and can be changed with the environment variables `Shop__DeliveryFees__Bangladesh` and `Shop__DeliveryFees__International`, set on the API's process or container. A fee is 0 or more, with at most 2 decimal places; the API doesn't start with a missing or invalid one.
+
+Placing an order doesn't use these settings yet: it adds no delivery fee and takes no payment method. The quote below does add the fee.
 
 ### Categories
 
@@ -205,6 +225,7 @@ POST /api/v1/categories
 | ------ | ------------------- | ---------------------------------------- |
 | GET    | `/api/v1/orders` 🔒 | Search the signed-in user's orders       |
 | POST   | `/api/v1/orders` 🔒 | Place an order for the signed-in user    |
+| POST   | `/api/v1/orders/quote` | What a cart costs in a market; changes nothing |
 | POST   | `/api/v1/orders/{id}/cancel` 🔒 | Cancel a placed order: stock and the coupon use are given back |
 
 ```json
@@ -218,6 +239,40 @@ POST /api/v1/orders
 ```
 
 An order line uses the product's BDT price, or its USD price when it has no BDT price. All products in one order must use the same currency. A product without a price can't be ordered (409 `Product.NotPriced`). `couponCode` is optional. A coupon takes a percentage off the order total, is valid for a period, and can be used a limited number of times. Development seeds `WELCOME10` and `FLASH25`. Out of stock or a used-up coupon returns 409.
+
+The quote says what a cart costs before it is ordered. It takes no stock and counts no coupon use, so it needs only the `X-CSRF: 1` header, and a signed-in user when it has a `couponCode` (401 otherwise):
+
+```json
+POST /api/v1/orders/quote
+{
+  "market": "Bangladesh",
+  "items": [
+    { "productId": "01a2c7b5-97e2-7bb7-ac55-0ea1eb371089", "quantity": 1 },
+    { "productId": "01a2c7b5-98b6-7b9a-871b-2b6ee8676121", "quantity": 2 }
+  ],
+  "couponCode": "WELCOME10"
+}
+```
+
+```json
+200 OK
+{
+  "lines": [
+    { "productId": "01a2c7b5-97e2-7bb7-ac55-0ea1eb371089", "name": "Mechanical Keyboard", "quantity": 1, "unitPrice": 5500.00, "stock": 10, "lineTotal": 5500.00 },
+    { "productId": "01a2c7b5-98b6-7b9a-871b-2b6ee8676121", "name": "Wireless Mouse", "quantity": 2, "unitPrice": 1250.25, "stock": 3, "lineTotal": 2500.50 }
+  ],
+  "subtotal": 8000.50,
+  "discount": 800.05,
+  "deliveryFee": 100,
+  "total": 7300.45,
+  "currency": "BDT",
+  "problems": []
+}
+```
+
+The same product sent twice is added up into one line. A request holds at most 100 items, and its body at most 64 KB. A line that can't be ordered is still listed, is left out of the totals, and is named in `problems` as `{ "code", "productId" }`: `NotFound`, `NotSoldInMarket` (no price in the market's currency) or `InsufficientStock`. A coupon that can't be used adds `CouponInvalid` with a null `productId`. When no line counts, the discount and the delivery fee are 0.
+
+Placing an order doesn't use the quote's amounts yet: it takes the price described above and adds no delivery fee.
 
 Order search query parameters, all optional: `status` (`Placed`, `Cancelled`, ...), `from` and `to` (ISO 8601 with an offset, filtering on the order date), `page` (default 1), `pageSize` (default 10, at most 100), `sortColumn` (`CreatedOnUtc` or `TotalPrice`) and `sortOrder` (`asc` or `desc`, default `desc`). The result is paged like the product search.
 

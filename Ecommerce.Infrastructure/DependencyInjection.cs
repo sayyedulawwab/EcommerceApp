@@ -3,6 +3,7 @@ using Ecommerce.Application.Abstractions.Data;
 using Ecommerce.Application.Abstractions.Emails;
 using Ecommerce.Application.Abstractions.Storage;
 using Ecommerce.Application.Products;
+using Ecommerce.Application.Shop;
 using Ecommerce.Domain.Abstractions;
 using Ecommerce.Infrastructure.Auth;
 using Ecommerce.Infrastructure.Data;
@@ -10,6 +11,7 @@ using Ecommerce.Infrastructure.DomainEvents;
 using Ecommerce.Infrastructure.Emails;
 using Ecommerce.Infrastructure.Health;
 using Ecommerce.Infrastructure.Repositories;
+using Ecommerce.Infrastructure.Shop;
 using Ecommerce.Infrastructure.Storage;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -62,6 +64,7 @@ public static class DependencyInjection
         AddFileStorage(services);
         // After the file storage: hosted services start in this order, and the seeder needs the container.
         AddSampleData(services);
+        AddShop(services);
 
         // Status only: the endpoint is anonymous, so it never reports details or exceptions.
         // Without Redis the API still answers correctly, from the database (the Redis client fails fast, above):
@@ -122,6 +125,15 @@ public static class DependencyInjection
             .ValidateOnStart();
 
         services.AddSingleton<IAuthService, AuthService>();
+    }
+
+    private static void AddShop(IServiceCollection services)
+    {
+        services.ConfigureOptions<ShopOptionsSetup>();
+
+        // Fail at startup, not on the first request, when a market has no usable delivery fee.
+        services.AddSingleton<IValidateOptions<ShopOptions>, ShopOptionsValidator>();
+        services.AddOptions<ShopOptions>().ValidateOnStart();
     }
 
     private static void AddFileStorage(IServiceCollection services)

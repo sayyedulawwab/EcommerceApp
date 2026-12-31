@@ -14,6 +14,7 @@ Emails/                     EmailService (stub, no-op)
 Health/                     DatabaseHealthCheck, RedisHealthCheck (behind GET /health)
 Migrations/                 EF generated code: never hand-edit
 Repositories/               Dapper query repositories ({Entity}QueryRepository)
+Shop/                       ShopOptionsSetup (the options and their validator are in Application)
 Storage/                    AzureBlobFileStorage, UnavailableFileStorage, StorageStartup, StorageOptions (+ Setup, Validator)
 DependencyInjection.cs      AddInfrastructure(services, configuration)
 ```
@@ -33,7 +34,7 @@ public sealed class ApplicationDbContext(DbContextOptions options, IDomainEvents
   1. `base.SaveChangesAsync` (commits).
   2. Collects domain events from every tracked `IHasDomainEvents` with `PullDomainEvents()` (which empties each list), and calls `IDomainEventsDispatcher.DispatchAsync`.
   3. Rethrows `DbUpdateConcurrencyException` as `Application.Exceptions.ConcurrencyException`, which the API returns as 409.
-- `Product`, `Order` and `Coupon` have a concurrency token: a shadow `uint Version` mapped to PostgreSQL's `xmin` system column with `IsRowVersion()`. Two orders that read the same stock or the last coupon use can't both save, and two cancels of the same order can't both give the stock back. Npgsql doesn't create a column for `xmin`, so its migration only adds a history row.
+- `Product`, `Order` and `Coupon` have a concurrency token: a shadow `uint Version` mapped to PostgreSQL's `xmin` system column with `IsRowVersion()`. Two orders that read the same stock or the last coupon use can't both save, and two cancels of the same order can't both give the stock back. Npgsql doesn't create a column for `xmin`, so its migration only adds a history row. The token changes with any update of the row, so editing a product reads the stock again after a lost save: changed stock is `Product.StockChanged`, anything else stays `Concurrency.Conflict`.
 - **Dispatch is synchronous and in-request, after commit, with no outbox.** `DomainEventsDispatcher` creates a new DI scope per event and resolves every `IDomainEventHandler<TEvent>`. A handler exception surfaces to the HTTP request (→ 500) even though the data is already saved. Keep handlers idempotent and resilient. Inside an explicit transaction (`SampleCatalogSeeder`) dispatch runs before the commit.
 
 ---

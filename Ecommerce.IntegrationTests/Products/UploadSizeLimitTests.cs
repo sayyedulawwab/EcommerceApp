@@ -90,6 +90,26 @@ public sealed class UploadSizeLimitTests
         Assert.Equal("Request.TooLarge", await CodeAsync(response));
     }
 
+    [Fact]
+    public async Task GetOrderQuote_ShouldReturnContentTooLarge_WhenAnAnonymousBodyIsOverTheLimit()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        await using WebApplicationFactory<Program> factory = await StartKestrelAsync();
+
+        using HttpClient client = CreateClient(factory, role: null);
+
+        using var body = new StringContent($$"""{"market":"Bangladesh","items":[{{string.Join(',', Enumerable.Repeat("null", 20_000))}}]}""", Encoding.UTF8, "application/json");
+
+        // Act
+        HttpResponseMessage response = await client.PostAsync("/api/v1/orders/quote", body, TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+        Assert.Equal("Request.TooLarge", await CodeAsync(response));
+    }
+
     private static async Task<string?> CodeAsync(HttpResponseMessage response)
     {
         ProblemDetails? problem = await response.Content.ReadFromJsonAsync<ProblemDetails>(TestContext.Current.CancellationToken);

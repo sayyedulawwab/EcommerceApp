@@ -19,7 +19,7 @@ DependencyInjection.cs      AddPresentation()
 Program.cs                  Host, logging, OpenTelemetry, versioning, pipeline
 ```
 
-Resources: `auth`, `users`, `categories`, `products`, `product-images`, `orders`, `coupons`, `reviews`. `product-images` serves the picture files (`ProductImagesController`, in `Controllers/Products/`); pictures are added and deleted under `products/{id}/images`.
+Resources: `auth`, `users`, `categories`, `products`, `product-images`, `orders`, `coupons`, `reviews`, `shop`. `product-images` serves the picture files (`ProductImagesController`, in `Controllers/Products/`); pictures are added and deleted under `products/{id}/images`.
 
 **Uploads** are read as `IFormFile`, not streamed. An upload action sets `[RequestSizeLimit]` to the file's limit plus room for the multipart envelope, and `[ReadFormBeforeBinding]`: model binding would report a body over the limit as a 400. A file over 64 KB is buffered in `/tmp`, which on the server is 64 MB, so about 12 uploads of 5 MB fit at once. A success that isn't JSON declares `typeof(Stream)` with its content types.
 
@@ -61,7 +61,7 @@ Rules:
 
 - **REST resource routes** use `[Route("api/v{v:apiVersion}/{resource-plural}")]` at class level. The verbs are `[HttpPost]` create, `[HttpGet]` list/search, `[HttpGet("{id}")]`, `[HttpPut("{id}")]`, `[HttpDelete("{id}")]`. Non-CRUD actions get a named sub-route (`[HttpPost("register")]`, `[HttpPost("login")]`).
 - `public class {Resource}Controller() : ControllerBase`, with an empty primary constructor. There is **no shared base controller**.
-- Attributes: `[ApiController]` always. `[Authorize]` at class level for protected resources, `[AllowAnonymous]` on public reads (category/product GETs). `AuthController` is anonymous. Writes to products, categories and coupons are `[Authorize(Roles = Roles.Admin)]` (`Application/Abstractions/Auth/Roles.cs`); login adds the role claim when `User.IsAdmin` is true. A signed-in customer gets 403.
+- Attributes: `[ApiController]` always. `[Authorize]` at class level for protected resources, `[AllowAnonymous]` on public reads (category/product GETs, shop settings, the order quote, which answers 401 itself when an anonymous request sends a coupon). `AuthController` is anonymous. Writes to products, categories and coupons are `[Authorize(Roles = Roles.Admin)]` (`Application/Abstractions/Auth/Roles.cs`); login adds the role claim when `User.IsAdmin` is true. A signed-in customer gets 403.
 - **`[MapToApiVersion(1)]` on every action.**
 - **Inject the handler as an action parameter** (`ICommandHandler<TCommand, TResponse>` / `IQueryHandler<TQuery, TResponse>`); `[ApiController]` infers `[FromServices]`. Parameter order is route values, request body/query, handler, then `CancellationToken cancellationToken` last.
 - Action names are `{Verb}{Entity}` (`AddProduct`, `GetProduct`, `SearchProduct`, `EditProduct`, `DeleteProduct`, `PlaceOrder`, `GiveReview`).
@@ -129,6 +129,7 @@ Every failure is an RFC 9457 problem (`application/problem+json`) of type `ApiPr
 - Search/filter requests bind with `[FromQuery]` and use nullable properties for optional filters (`SearchProductRequest`).
 - Nested line items are a second record in the same file (`PlaceOrderProductRequest` inside `PlaceOrderRequest.cs`). A record that two requests share has its own file (`ProductSpecificationRequest`).
 - The products' `specifications` list is optional: left out or `null` saves an empty list, also on PUT. The controller passes a `null` item through for the validator to reject.
+- An anonymous action that takes a list needs `[RequestSizeLimit]` (and a declared 413): a validator's item limit runs only after the whole body is read, and the server's own limit is about 28.6 MB. In the validator, the rules per item don't run on a list over its limit (`GetOrderQuoteQueryValidator`).
 - JSON numbers must be sent as numbers: `"quantity": "5"` is a 400. `NumberHandling = Strict` is set in both the MVC and the HTTP `JsonOptions` (`DependencyInjection.cs`), because controllers read one and the OpenAPI generator the other.
 
 ---
@@ -157,7 +158,7 @@ Every failure is an RFC 9457 problem (`application/problem+json`) of type `ApiPr
 
 ## Configuration
 
-- `appsettings.json` has only the environment-agnostic `Logging` section. `appsettings.Development.json` has `Otlp`, `Jwt` (`Issuer`, `Audience`), `ConnectionStrings` (`Database`, `Redis`), `SampleData` (`SeedCatalog`, off elsewhere) and `Storage` (`Provider`, `Azure:ConnectionString`, `Azure:Container`), using Docker service names (`database-postgres`, `cache-redis`, `otel-collector`, `storage-azurite`).
+- `appsettings.json` has only environment-agnostic settings: `Logging` and `Shop:DeliveryFees` (per market; override with `Shop__DeliveryFees__{Market}`). `appsettings.Development.json` has `Otlp`, `Jwt` (`Issuer`, `Audience`), `ConnectionStrings` (`Database`, `Redis`), `SampleData` (`SeedCatalog`, off elsewhere) and `Storage` (`Provider`, `Azure:ConnectionString`, `Azure:Container`), using Docker service names (`database-postgres`, `cache-redis`, `otel-collector`, `storage-azurite`).
 - Outside Development these must come from environment variables (`ConnectionStrings__Database`, `Jwt__SecretKey`, `Otlp__LogsEndpoint`, ...); without a connection string the host fails at startup. Without `Otlp:*` endpoints the OTLP exporters are simply off.
 - The committed DB password is a dev value. **`Jwt:SecretKey` is committed nowhere**: set it with user secrets (`dotnet user-secrets set "Jwt:SecretKey" "<value>" --project Ecommerce.API`; generate one with `openssl rand -base64 48`) or `Jwt__SecretKey`. The host refuses to start with a missing key or one under 32 bytes. Never commit secrets.
 - `/auth` endpoints (`AuthController`; each action has one `[EnableRateLimiting(...)]`: `credentials` for `register` and `login`, `tokens` for `refresh` and `logout`): `register`, `login`, `refresh`, `logout`. The API serves a browser frontend, so tokens travel only in cookies (`Controllers/Auth/AuthCookies.cs`, names in Infrastructure's `Auth/AuthCookieNames.cs`): login and refresh answer 204 and set `__Host-access_token` (`Path=/`, session cookie) and `__Secure-refresh_token` (`Path=/api/v1/auth`, expires with the token), both `HttpOnly`, `Secure`, `SameSite=Strict`. Never put a token in a response body. `JwtBearerOptionsSetup` reads the access token from the cookie only; an `Authorization` header is ignored. `refresh` and `logout` read the refresh cookie: refresh with no cookie is 401, a failed refresh clears both cookies, logout clears them and answers 204 for any token.
