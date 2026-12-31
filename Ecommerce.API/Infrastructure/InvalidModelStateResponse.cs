@@ -32,7 +32,7 @@ internal static class InvalidModelStateResponse
         return new ValidationError(errors).ToActionResult();
     }
 
-    // Keys are "Name" or "id" from binding and validation, and "$.orderItems[0].quantity" from the JSON
+    // Keys are "Name" or "id" from binding and validation, and "$.items[0].quantity" from the JSON
     // parser. "" and "$" point at no field.
     private static Error ToError(string key)
     {
@@ -43,7 +43,7 @@ internal static class InvalidModelStateResponse
             return RequestErrors.InvalidBody;
         }
 
-        // The same form as the field names of validation errors: OrderItems[0].Quantity.
+        // The same form as the field names of validation errors: Items[0].Quantity.
         string field = string.Join('.', path.Split('.').Select(Capitalize));
 
         return Error.BadRequest(field, InvalidField);

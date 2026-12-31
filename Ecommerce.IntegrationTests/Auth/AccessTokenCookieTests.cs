@@ -3,7 +3,6 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Ecommerce.API.Controllers.Auth;
 using Ecommerce.API.Controllers.Categories;
-using Ecommerce.API.Controllers.Orders;
 using Ecommerce.Application.Abstractions.Auth;
 using Ecommerce.Domain.Orders;
 using Ecommerce.Domain.Products;
@@ -135,7 +134,7 @@ public sealed class AccessTokenCookieTests
         await _factory.ResetDatabaseAsync();
 
         Category category = CategoryData.Create();
-        Product product = ProductData.CreateProduct(category.Id);
+        Product product = ProductData.CreateProduct(category.Id, currencyCode: "BDT");
 
         await _factory.ExecuteScopeAsync(async sp =>
         {
@@ -152,7 +151,7 @@ public sealed class AccessTokenCookieTests
         // Act
         HttpResponseMessage response = await client.PostAsJsonAsync(
             "/api/v1/orders",
-            new PlaceOrderRequest([new PlaceOrderProductRequest(product.Id.Value, 1)]),
+            OrderData.Request(199.99m, (product.Id.Value, 1)),
             cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert

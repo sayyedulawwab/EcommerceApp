@@ -13,7 +13,8 @@ Infrastructure/             ExceptionHandler (IExceptionHandler → 409 for Conc
                             BadHttpRequestException, else 500), ReadFormBeforeBindingAttribute (uploads),
                             ApiProblemDetails (the error body), RequestErrors, AuthorizationResultHandler (body of
                             401/403), InvalidModelStateResponse (400 for a request that can't be bound),
-                            RequiredPropertiesTransformer (OpenAPI: non-nullable means required)
+                            RequiredPropertiesTransformer (OpenAPI: non-nullable means required),
+                            CountryCodesTransformer (OpenAPI: the country codes of an order address)
 Middleware/                 CorrelationIdMiddleware (CorrelationId), CsrfHeaderMiddleware (X-CSRF on writes)
 DependencyInjection.cs      AddPresentation()
 Program.cs                  Host, logging, OpenTelemetry, versioning, pipeline
@@ -76,6 +77,7 @@ Rules:
 - Success: `[ProducesResponseType(typeof(T), StatusCodes.Status200OK, "application/json")]` with the status the action really returns, or `[ProducesResponseType(StatusCodes.Status204NoContent)]`.
 - Errors: one `[ProducesResponseType(typeof(ApiProblemDetails), <status>, "application/problem+json")]` for each status the action can return. 400: it has a validator or binds a body, query or route value. 401: it needs a signed-in user or checks a credential. 403: it needs a role, or it isn't a GET (the CSRF header). 404 and 409: its handler or domain can fail that way, or it can lose a concurrent write. 429: rate limited. 415 and 500 are not declared.
 - `RequiredPropertiesTransformer` marks every property that can't be null in C# as required, so a response property's nullability is part of the contract: make it nullable only when the API really sends null.
+- `CountryCodesTransformer` lists the country codes of an order address as an enum, from `Countries` in the Domain. The validator enforces the list.
 
 ### Success responses
 
@@ -105,7 +107,7 @@ Every failure is an RFC 9457 problem (`application/problem+json`) of type `ApiPr
 
 - `type` links the RFC section for the status, `detail` is `Error.Description`, and `code` is `Error.Name` (`Category.NameAlreadyExists`), which clients branch on.
 - A `ValidationError` fills `errors`: one `{ code, detail }` per failed rule, with the field name as `code`.
-- A request that can't be bound (wrong JSON type, broken JSON, a bad query or route value) gets the same 400 from `InvalidModelStateResponse`: `code` is the field name (`OrderItems[0].Quantity`) with a fixed text, or `Request.InvalidBody` when no field is known. Parser and model binding messages never reach the client.
+- A request that can't be bound (wrong JSON type, broken JSON, a bad query or route value) gets the same 400 from `InvalidModelStateResponse`: `code` is the field name (`Items[0].Quantity`) with a fixed text, or `Request.InvalidBody` when no field is known. Parser and model binding messages never reach the client.
 - The authorization step's 401 and 403 have the codes `Request.Unauthenticated` and `Request.Forbidden` (`AuthorizationResultHandler`).
 - If a domain error uses a status that isn't listed here, add a case to this switch; otherwise it is returned as 500.
 - Unhandled exceptions go to `ExceptionHandler`. A `ConcurrencyException` is logged as a warning and becomes a 409 with code `Concurrency.Conflict`. A `BadHttpRequestException` (the server refused the request while reading it) is logged as information: 413 `Request.TooLarge`, or 400 `Request.InvalidBody`. Anything else is logged as an error and becomes a 500 with code `Server.Failure` and a fixed message: the exception message can contain SQL, table names or stack details, so it never reaches the client.

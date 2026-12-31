@@ -53,6 +53,32 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
 
         });
 
+        // The new release must run beside the old one, which inserts orders without these columns:
+        // each is nullable or has a default.
+        builder.Property(order => order.Market)
+               .HasConversion(market => market!.Name, name => Market.FromName(name).Value)
+               .HasMaxLength(20);
+
+        builder.Property(order => order.PaymentMethod)
+               .HasDefaultValue(PaymentMethod.CashOnDelivery)
+               .HasSentinel(PaymentMethod.CashOnDelivery);
+
+        builder.Property(order => order.DeliveryFee)
+               .HasColumnType("decimal(18, 2)")
+               .HasDefaultValue(0m);
+
+        // No address at all (all columns null) reads as a null ShippingAddress.
+        builder.OwnsOne(order => order.ShippingAddress, address =>
+        {
+            address.Property(a => a.FullName).HasMaxLength(Address.FullNameMaxLength);
+            address.Property(a => a.Phone).HasMaxLength(Address.PhoneMaxLength);
+            address.Property(a => a.Line1).HasMaxLength(Address.LineMaxLength);
+            address.Property(a => a.Line2).HasMaxLength(Address.LineMaxLength);
+            address.Property(a => a.City).HasMaxLength(Address.CityMaxLength);
+            address.Property(a => a.PostalCode).HasMaxLength(Address.PostalCodeMaxLength);
+            address.Property(a => a.Country).HasMaxLength(Address.CountryLength);
+        });
+
         builder.Property(order => order.CreatedOnUtc);
         builder.Property(order => order.CancelledOnUtc);
 

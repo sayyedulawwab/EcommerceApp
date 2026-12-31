@@ -18,7 +18,7 @@ public sealed class InvalidRequestTests
 
     [Theory]
     // A number sent as text.
-    [InlineData("/api/v1/orders", """{"orderItems":[{"productId":"3fa85f64-5717-4562-b3fc-2c963f66afa6","quantity":"5"}]}""", "OrderItems[0].Quantity")]
+    [InlineData("/api/v1/orders", """{"items":[{"productId":"3fa85f64-5717-4562-b3fc-2c963f66afa6","quantity":"5"}]}""", "Items[0].Quantity")]
     [InlineData("/api/v1/reviews", """{"productId":"3fa85f64-5717-4562-b3fc-2c963f66afa6","rating":"5","comment":"Good"}""", "Rating")]
     // Broken JSON: the parser still says where it stopped.
     [InlineData("/api/v1/categories", """{"name": "Electronics", "code": """, "Code")]

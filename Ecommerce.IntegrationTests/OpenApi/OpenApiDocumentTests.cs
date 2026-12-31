@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using Ecommerce.Domain.Orders;
 using Ecommerce.IntegrationTests.Infrastructure;
 
 namespace Ecommerce.IntegrationTests.OpenApi;
@@ -95,6 +96,24 @@ public sealed class OpenApiDocumentTests
         Assert.Equal("array", page.GetProperty("properties").GetProperty("items").GetProperty("type").GetString());
 
         Assert.Equal(["code"], RequiredProperties(schemas.GetProperty("ApiProblemDetails")));
+    }
+
+    [Fact]
+    public async Task GetDocument_ShouldListTheCountryCodesAnOrderAddressTakes()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        // Act
+        JsonElement document = await _factory.Client.GetFromJsonAsync<JsonElement>("/openapi/v1.json", TestContext.Current.CancellationToken);
+
+        // Assert
+        JsonElement country = document.GetProperty("components").GetProperty("schemas")
+            .GetProperty("PlaceOrderAddressRequest").GetProperty("properties").GetProperty("country");
+
+        Assert.Equal(
+            Countries.All.Order(StringComparer.Ordinal),
+            country.GetProperty("enum").EnumerateArray().Select(code => code.GetString()));
     }
 
     private static IEnumerable<string?> RequiredProperties(JsonElement schema)

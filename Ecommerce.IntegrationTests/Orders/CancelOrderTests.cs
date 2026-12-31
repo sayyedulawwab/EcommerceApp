@@ -1,7 +1,5 @@
 using System.Net;
 using System.Net.Http.Json;
-using Ecommerce.API.Controllers;
-using Ecommerce.API.Controllers.Orders;
 using Ecommerce.Application.Orders.SearchOrders;
 using Ecommerce.Domain.Categories;
 using Ecommerce.Domain.Coupons;
@@ -34,7 +32,7 @@ public sealed class CancelOrderTests
 
         User user = UserData.Create();
         Category category = CategoryData.Create();
-        Product keyboard = ProductData.CreateProduct(category.Id, 100m);
+        Product keyboard = ProductData.CreateProduct(category.Id, 100m, "BDT");
         Coupon coupon = CouponData.Create(maxRedemptions: 1);
 
         await SeedAsync(user, category, keyboard, coupon);
@@ -73,7 +71,7 @@ public sealed class CancelOrderTests
 
         User user = UserData.Create();
         Category category = CategoryData.Create();
-        Product keyboard = ProductData.CreateProduct(category.Id, 100m);
+        Product keyboard = ProductData.CreateProduct(category.Id, 100m, "BDT");
 
         await SeedAsync(user, category, keyboard);
 
@@ -107,7 +105,7 @@ public sealed class CancelOrderTests
         User owner = UserData.Create();
         User otherUser = UserData.Create(email: "other@example.com");
         Category category = CategoryData.Create();
-        Product keyboard = ProductData.CreateProduct(category.Id, 100m);
+        Product keyboard = ProductData.CreateProduct(category.Id, 100m, "BDT");
 
         await SeedAsync(owner, otherUser, category, keyboard);
 
@@ -131,7 +129,7 @@ public sealed class CancelOrderTests
 
         User user = UserData.Create();
         Category category = CategoryData.Create();
-        Product keyboard = ProductData.CreateProduct(category.Id, 100m);
+        Product keyboard = ProductData.CreateProduct(category.Id, 100m, "BDT");
 
         await SeedAsync(user, category, keyboard);
 
@@ -172,14 +170,9 @@ public sealed class CancelOrderTests
         Assert.Equal("Validation.General", problem.Extensions["code"]?.ToString());
     }
 
-    private static async Task<Guid> PlaceOrderAsync(HttpClient client, Product product, int quantity, string? couponCode = null)
+    private static Task<Guid> PlaceOrderAsync(HttpClient client, Product product, int quantity, string? couponCode = null)
     {
-        var request = new PlaceOrderRequest([new PlaceOrderProductRequest(product.Id.Value, quantity)], couponCode);
-
-        HttpResponseMessage response = await client.PostAsJsonAsync("/api/v1/orders", request);
-        response.EnsureSuccessStatusCode();
-
-        return (await response.Content.ReadFromJsonAsync<IdResponse>())!.Id;
+        return OrderData.PlaceAsync(client, product, quantity, couponCode);
     }
 
     private Task SeedAsync(params object[] entities)

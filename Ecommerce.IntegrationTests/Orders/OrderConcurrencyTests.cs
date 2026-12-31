@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
 using Ecommerce.API.Controllers;
-using Ecommerce.API.Controllers.Orders;
 using Ecommerce.Application.Exceptions;
 using Ecommerce.Domain.Categories;
 using Ecommerce.Domain.Coupons;
@@ -66,7 +65,7 @@ public sealed class OrderConcurrencyTests
 
         User user = UserData.Create();
         Category category = CategoryData.Create();
-        Product keyboard = ProductData.CreateProduct(category.Id, 100m);
+        Product keyboard = ProductData.CreateProduct(category.Id, 100m, "BDT");
 
         await _factory.ExecuteScopeAsync(async sp =>
         {
@@ -77,7 +76,7 @@ public sealed class OrderConcurrencyTests
 
         using HttpClient client = _factory.CreateClientForUser(user.Id.Value);
 
-        HttpResponseMessage placed = await client.PostAsJsonAsync("/api/v1/orders", new PlaceOrderRequest([new PlaceOrderProductRequest(keyboard.Id.Value, 3)]), cancellationToken: TestContext.Current.CancellationToken);
+        HttpResponseMessage placed = await client.PostAsJsonAsync("/api/v1/orders", OrderData.Request(400m, (keyboard.Id.Value, 3)), cancellationToken: TestContext.Current.CancellationToken);
         var orderId = new OrderId((await placed.Content.ReadFromJsonAsync<IdResponse>(cancellationToken: TestContext.Current.CancellationToken))!.Id);
 
         // A second cancel request reads the order while it is still placed.

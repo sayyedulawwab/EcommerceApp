@@ -39,11 +39,20 @@ public class OrdersController() : ControllerBase
         var userId = Guid.Parse(userIdClaim.Value);
 
         // The JSON reader accepts null as a list item, whatever the type says. The validator rejects it.
-        var orderItems = request.OrderItems.Select(item =>
+        var items = request.Items.Select(item =>
             item is null ? null! : new OrderStockItem(item.ProductId, item.Quantity))
             .ToList();
 
-        var command = new PlaceOrderCommand(userId, orderItems, request.CouponCode);
+        PlaceOrderAddressRequest address = request.Address;
+
+        var command = new PlaceOrderCommand(
+            userId,
+            request.Market,
+            items,
+            request.PaymentMethod,
+            new OrderAddress(address.FullName, address.Phone, address.Line1, address.Line2, address.City, address.PostalCode, address.Country),
+            request.ExpectedTotal,
+            request.CouponCode);
 
         Result<Guid> result = await handler.HandleAsync(command, cancellationToken);
 

@@ -18,6 +18,7 @@ public static class DependencyInjection
         services.AddOpenApi(options =>
         {
             options.AddSchemaTransformer<RequiredPropertiesTransformer>();
+            options.AddSchemaTransformer<CountryCodesTransformer>();
 
             options.AddDocumentTransformer((document, _, _) =>
             {

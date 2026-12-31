@@ -8,6 +8,12 @@ public sealed class OrderResponse
     public decimal TotalPriceAmount { get; init; }
     public required string TotalPriceCurrency { get; init; }
     public decimal DiscountAmount { get; init; }
+    public required string Market { get; init; }
+    public required string PaymentMethod { get; init; }
+    // In TotalPriceCurrency.
+    public decimal DeliveryFee { get; init; }
+    // Null for an order placed before orders had an address.
+    public OrderAddressResponse? Address { get; init; }
     public required string Status { get; init; }
     public DateTime CreatedOnUtc { get; init; }
     public DateTime? ShippedOnUtc { get; init; }

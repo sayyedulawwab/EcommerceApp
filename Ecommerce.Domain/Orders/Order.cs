@@ -1,7 +1,6 @@
 ﻿using Ecommerce.Domain.Abstractions;
 using Ecommerce.Domain.Coupons;
 using Ecommerce.Domain.Orders.Events;
-using Ecommerce.Domain.Products;
 using Ecommerce.Domain.Shared;
 using Ecommerce.Domain.Users;
 
@@ -10,11 +9,9 @@ public sealed class Order : AggregateRoot<OrderId>
 {
     private readonly List<OrderItem> _orderItems = [];
 
-    private Order(OrderId id, UserId userId, Money totalPrice, OrderStatus status, DateTime createdOnUtc) : base(id)
+    private Order(OrderId id, UserId userId, OrderStatus status, DateTime createdOnUtc) : base(id)
     {
         UserId = userId;
-        TotalPrice = totalPrice;
-        Discount = totalPrice;
         Status = status;
         CreatedOnUtc = createdOnUtc;
     }
@@ -26,77 +23,50 @@ public sealed class Order : AggregateRoot<OrderId>
     #pragma warning restore CS8618
 
     public UserId UserId { get; private set; }
-    // What the customer pays: the sum of the lines minus the discount.
-    public Money TotalPrice { get; private set; }
-    public Money Discount { get; private set; }
+    // What the customer pays: the sum of the lines minus the discount, plus the delivery fee.
+    public Money TotalPrice { get; private set; } = null!;
+    public Money Discount { get; private set; } = null!;
+    // In the currency of TotalPrice.
+    public decimal DeliveryFee { get; private set; }
     public CouponId? CouponId { get; private set; }
+    // Null for an order placed before orders had a market: PlacedIn answers for it.
+    public Market? Market { get; private set; }
+    public PaymentMethod PaymentMethod { get; private set; }
+    // Null for an order placed before orders had an address.
+    public Address? ShippingAddress { get; private set; }
     public OrderStatus Status { get; private set; }
     public DateTime CreatedOnUtc { get; private set; }
     public DateTime? UpdatedOnUtc { get; private set; }
     public DateTime? CancelledOnUtc { get; private set; }
-    // Read-only from outside, so lines can only be added through AddOrderItem. EF Core maps the _orderItems field.
     public IReadOnlyList<OrderItem> OrderItems => _orderItems;
 
-    // A new order is always a placed order, so the event below always matches its status.
-    public static Order Create(UserId userId, DateTime createdOnUtc)
+    // An order without a market took the currency of its products, which names the market.
+    public Market PlacedIn => Market ?? (TotalPrice.Currency == Currency.Usd ? Shared.Market.International : Shared.Market.Bangladesh);
+
+    // Internal so an order is only placed through OrderPlacementService, which also takes the stock and the coupon use.
+    // The amounts are the quote's: nothing is added up here. A new order is always a placed order, so the event
+    // below always matches its status.
+    internal static Order Create(UserId userId, OrderQuote quote, OrderCheckout checkout, CouponId? couponId, DateTime utcNow)
     {
-        var order = new Order(OrderId.New(), userId, Money.Zero(), OrderStatus.Placed, createdOnUtc);
+        var order = new Order(OrderId.New(), userId, OrderStatus.Placed, utcNow)
+        {
+            TotalPrice = quote.Total,
+            Discount = quote.Discount,
+            DeliveryFee = quote.DeliveryFee.Amount,
+            CouponId = couponId,
+            Market = checkout.Market,
+            PaymentMethod = checkout.PaymentMethod,
+            ShippingAddress = checkout.Address,
+        };
+
+        foreach (OrderQuoteLine line in quote.Lines)
+        {
+            order._orderItems.Add(OrderItem.Create(order.Id, line.Product!, line.UnitPrice!, line.Quantity, utcNow));
+        }
 
         order.RecordDomainEvent(new OrderPlacedDomainEvent(order.Id));
 
         return order;
-    }
-
-    public Result AddOrderItem(Product product, int quantity, DateTime createdOnUtc)
-    {
-        if (quantity <= 0)
-        {
-            return Result.Failure(OrderErrors.InvalidQuantity);
-        }
-
-        if (product.Prices is null)
-        {
-            return Result.Failure(ProductErrors.NotPriced);
-        }
-
-        Money unitPrice = product.Prices.PreferredPrice();
-        var lineTotal = new Money(unitPrice.Amount * quantity, unitPrice.Currency);
-
-        if (OrderItems.Count == 0)
-        {
-            // The first line sets the order's currency.
-            TotalPrice = lineTotal;
-            Discount = Money.Zero(lineTotal.Currency);
-        }
-        else
-        {
-            Result<Money> total = TotalPrice.Add(lineTotal);
-
-            if (total.IsFailure)
-            {
-                return Result.Failure(OrderErrors.CurrencyMismatch);
-            }
-
-            TotalPrice = total.Value;
-        }
-
-        _orderItems.Add(OrderItem.Create(Id, product, unitPrice, quantity, createdOnUtc));
-
-        return Result.Success();
-    }
-
-    // Internal so only a domain service applies a discount: the coupon's redemption must change in the same step.
-    internal void ApplyDiscount(CouponId couponId, Money discount)
-    {
-        if (CouponId is not null)
-        {
-            throw new InvalidOperationException("The order already has a coupon.");
-        }
-
-        CouponId = couponId;
-        Discount = discount;
-        // Same currency, because the discount is calculated from this total.
-        TotalPrice = TotalPrice.Subtract(discount).Value;
     }
 
     // Internal so an order is only cancelled through OrderCancellationService, which also gives back the stock and the coupon.

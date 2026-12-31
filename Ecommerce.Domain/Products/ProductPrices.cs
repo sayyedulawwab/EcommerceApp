@@ -35,8 +35,7 @@ public record ProductPrices
         return new ProductPrices(bdt, usd);
     }
 
-    // The one price used where there is room for only one, until orders know their market:
-    // BDT if there is one, otherwise USD.
+    // The one price used where there is room for only one, the old price columns: BDT if there is one, otherwise USD.
     public Money PreferredPrice() => Bdt is { } bdt
         ? new Money(bdt, Currency.Bdt)
         : new Money(Usd.GetValueOrDefault(), Currency.Usd);

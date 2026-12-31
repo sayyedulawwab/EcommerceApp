@@ -72,6 +72,19 @@ internal sealed class SearchOrdersQueryHandler(IApplicationDbContext dbContext)
             TotalPriceAmount = order.TotalPrice.Amount,
             TotalPriceCurrency = order.TotalPrice.Currency.Code,
             DiscountAmount = order.Discount.Amount,
+            Market = order.PlacedIn.Name,
+            PaymentMethod = order.PaymentMethod.ToString(),
+            DeliveryFee = order.DeliveryFee,
+            Address = order.ShippingAddress is not { } address ? null : new OrderAddressResponse
+            {
+                FullName = address.FullName,
+                Phone = address.Phone,
+                Line1 = address.Line1,
+                Line2 = address.Line2,
+                City = address.City,
+                PostalCode = address.PostalCode,
+                Country = address.Country
+            },
             Status = order.Status.ToString(),
             CreatedOnUtc = order.CreatedOnUtc,
             CancelledOnUtc = order.CancelledOnUtc

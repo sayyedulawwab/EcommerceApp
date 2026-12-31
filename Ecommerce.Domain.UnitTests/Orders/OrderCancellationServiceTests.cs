@@ -3,7 +3,6 @@ using Ecommerce.Domain.Coupons;
 using Ecommerce.Domain.Orders;
 using Ecommerce.Domain.Products;
 using Ecommerce.Domain.Shared;
-using Ecommerce.Domain.Users;
 
 namespace Ecommerce.Domain.UnitTests.Orders;
 
@@ -16,7 +15,7 @@ public class OrderCancellationServiceTests
     {
         Product keyboard = OrderPlacementServiceTests.CreateProduct(100m, Currency.Usd, quantity: 10);
         Coupon coupon = OrderPlacementServiceTests.CreateCoupon(percentOff: 10, maxRedemptions: 1);
-        Order order = OrderPlacementService.Place(UserId.New(), [(keyboard, 3)], coupon, UtcNow).Value;
+        Order order = OrderPlacementServiceTests.PlaceInternational([(keyboard, 3)], coupon);
 
         Result result = OrderCancellationService.Cancel(order, ToDictionary(keyboard), coupon, UtcNow.AddHours(1));
 
@@ -31,7 +30,7 @@ public class OrderCancellationServiceTests
     public void Cancel_Should_ChangeNothing_WhenTheOrderIsAlreadyCancelled()
     {
         Product keyboard = OrderPlacementServiceTests.CreateProduct(100m, Currency.Usd, quantity: 10);
-        Order order = OrderPlacementService.Place(UserId.New(), [(keyboard, 3)], coupon: null, UtcNow).Value;
+        Order order = OrderPlacementServiceTests.PlaceInternational([(keyboard, 3)], coupon: null);
         OrderCancellationService.Cancel(order, ToDictionary(keyboard), coupon: null, UtcNow);
 
         Result result = OrderCancellationService.Cancel(order, ToDictionary(keyboard), coupon: null, UtcNow.AddHours(1));
@@ -45,7 +44,7 @@ public class OrderCancellationServiceTests
     public void Cancel_Should_Throw_WhenTheCouponIsNotTheOrdersCoupon()
     {
         Product keyboard = OrderPlacementServiceTests.CreateProduct(100m, Currency.Usd, quantity: 10);
-        Order order = OrderPlacementService.Place(UserId.New(), [(keyboard, 1)], coupon: null, UtcNow).Value;
+        Order order = OrderPlacementServiceTests.PlaceInternational([(keyboard, 1)], coupon: null);
         Coupon otherCoupon = OrderPlacementServiceTests.CreateCoupon(percentOff: 10, maxRedemptions: 1);
 
         Assert.Throws<ArgumentException>(() => OrderCancellationService.Cancel(order, ToDictionary(keyboard), otherCoupon, UtcNow));

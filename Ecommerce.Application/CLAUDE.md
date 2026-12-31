@@ -77,7 +77,7 @@ public record SearchProductQuery(Guid? CategoryId, decimal? MinPrice, decimal? M
 
 // Nested line items: a small record in the same file
 public record OrderStockItem(Guid ProductId, int Quantity);
-public record PlaceOrderCommand(Guid UserId, List<OrderStockItem> OrderStockItems) : ICommand<Guid>;
+public record PlaceOrderCommand(Guid UserId, string Market, List<OrderStockItem> Items, ...) : ICommand<Guid>;
 ```
 
 - **Write commands return `Guid`**: the affected entity's id (create, edit and delete alike). The exception is `DeleteProductImageCommand`, an `ICommand` with no value (204).
@@ -131,13 +131,13 @@ Rules:
          return Result.Failure<Guid>(ValidationError.Collect(name, description, prices));
      }
      ```
-  4. Change state **only through the domain**: `X.Create(...)`, `X.Update(x, ...)`, `order.AddOrderItem(...)`. Never set entity properties from a handler. Domain methods that return `Result` are propagated the same way:
+  4. Change state **only through the domain**: `X.Create(...)`, `X.Update(x, ...)`, `product.RemoveStock(...)`. Never set entity properties from a handler. Domain methods that return `Result` are propagated the same way:
      ```csharp
-     Result addItemResult = order.AddOrderItem(product, item.Quantity, timeProvider.GetUtcNow().UtcDateTime);
+     Result removeStockResult = product.RemoveStock(quantity, timeProvider.GetUtcNow().UtcDateTime);
 
-     if (addItemResult.IsFailure)
+     if (removeStockResult.IsFailure)
      {
-         return Result.Failure<Guid>(addItemResult.Error);
+         return Result.Failure<Guid>(removeStockResult.Error);
      }
      ```
   5. Stage new or removed entities with `dbContext.{Set}.Add` / `Remove`. An entity loaded through the DbContext is tracked, so an edit needs no `Update` call.

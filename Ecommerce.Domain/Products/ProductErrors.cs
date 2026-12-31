@@ -19,11 +19,10 @@ public static class ProductErrors
        "The product needs a BDT price, a USD price or both",
        HttpStatusCode.BadRequest);
 
-    // A product saved without either price can be shown and edited, but not sold.
-    public static readonly Error NotPriced = new(
-       "Product.NotPriced",
-       "The product has no price, so it can't be ordered",
-       HttpStatusCode.Conflict);
+    public static readonly Error NotSoldInMarket = new(
+       "Product.NotSoldInMarket",
+       "A product has no price in this market, so it can't be ordered here",
+       HttpStatusCode.BadRequest);
 
     public static readonly Error InvalidQuantity = new(
        "Product.InvalidQuantity",

@@ -4,7 +4,7 @@ using Ecommerce.Domain.Shared;
 
 namespace Ecommerce.Domain.Orders;
 
-// Meant as the one place that adds up what an order costs. OrderPlacementService doesn't use it yet.
+// The one place that adds up what an order costs: the quote and OrderPlacementService both use it.
 // It only reads: no stock is taken and no coupon use is counted.
 public static class OrderQuoteCalculator
 {

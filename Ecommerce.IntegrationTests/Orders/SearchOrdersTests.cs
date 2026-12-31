@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using Ecommerce.API.Controllers.Orders;
 using Ecommerce.Application.Orders.SearchOrders;
 using Ecommerce.Domain.Categories;
 using Ecommerce.Domain.Products;
@@ -31,7 +32,7 @@ public sealed class SearchOrdersTests
         User owner = UserData.Create();
         User otherUser = UserData.Create(email: "other@example.com");
         Category category = CategoryData.Create();
-        Product keyboard = ProductData.CreateProduct(category.Id, 100m);
+        Product keyboard = ProductData.CreateProduct(category.Id, 100m, "BDT");
 
         await SeedAsync(owner, otherUser, category, keyboard);
 
@@ -46,7 +47,7 @@ public sealed class SearchOrdersTests
         {
             ApplicationDbContext db = sp.GetRequiredService<ApplicationDbContext>();
             Product product = await db.Set<Product>().FirstAsync(p => p.Id == keyboard.Id);
-            Product.Update(product, product.Name, product.Description, ProductPrices.Create(null, 150m).Value, [], product.Quantity, product.Quantity, product.CategoryId, DateTime.UtcNow);
+            Product.Update(product, product.Name, product.Description, ProductPrices.Create(150m, null).Value, [], product.Quantity, product.Quantity, product.CategoryId, DateTime.UtcNow);
             await db.SaveChangesAsync();
         });
 
@@ -60,6 +61,63 @@ public sealed class SearchOrdersTests
     }
 
     [Fact]
+    public async Task SearchOrders_ShouldReturnHowAndWhereEachOrderGoes()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        User user = UserData.Create();
+        Category category = CategoryData.Create();
+        Product keyboard = ProductData.CreateProduct(category.Id, 100m, "BDT");
+
+        await SeedAsync(user, category, keyboard);
+
+        using HttpClient client = _factory.CreateClientForUser(user.Id.Value);
+
+        var address = new PlaceOrderAddressRequest("Ayesha Rahman", "01700000000", "12 Lake Road", "Dhaka", "BD", "Flat 3", "1205");
+        HttpResponseMessage placed = await client.PostAsJsonAsync(
+            "/api/v1/orders", OrderData.Request(200m, (keyboard.Id.Value, 1)) with { Address = address }, TestContext.Current.CancellationToken);
+        Assert.Equal(HttpStatusCode.Created, placed.StatusCode);
+
+        // Act
+        OrderResponse order = await SingleListedOrderAsync(client);
+
+        // An order from before orders had an address: no market and no address.
+        await _factory.ExecuteScopeAsync(sp => sp.GetRequiredService<ApplicationDbContext>().Database.ExecuteSqlRawAsync(
+            """
+            UPDATE orders
+            SET market = NULL, shipping_address_full_name = NULL, shipping_address_phone = NULL, shipping_address_line1 = NULL,
+                shipping_address_line2 = NULL, shipping_address_city = NULL, shipping_address_postal_code = NULL,
+                shipping_address_country = NULL
+            """));
+
+        OrderResponse old = await SingleListedOrderAsync(client);
+
+        // Assert
+        Assert.Equal("Bangladesh", order.Market);
+        Assert.Equal("CashOnDelivery", order.PaymentMethod);
+        Assert.Equal(100m, order.DeliveryFee);
+        Assert.NotNull(order.Address);
+        Assert.Equal("Ayesha Rahman", order.Address.FullName);
+        Assert.Equal("01700000000", order.Address.Phone);
+        Assert.Equal("12 Lake Road", order.Address.Line1);
+        Assert.Equal("Flat 3", order.Address.Line2);
+        Assert.Equal("Dhaka", order.Address.City);
+        Assert.Equal("1205", order.Address.PostalCode);
+        Assert.Equal("BD", order.Address.Country);
+
+        Assert.Null(old.Address);
+        Assert.Equal("Bangladesh", old.Market);
+    }
+
+    private static async Task<OrderResponse> SingleListedOrderAsync(HttpClient client)
+    {
+        PagedResponse<OrderResponse>? page = await client.GetFromJsonAsync<PagedResponse<OrderResponse>>("/api/v1/orders", TestContext.Current.CancellationToken);
+
+        return Assert.Single(page!.Items);
+    }
+
+    [Fact]
     public async Task SearchOrders_ShouldReturnTheRequestedPageSortedByTotalPrice()
     {
         // Arrange
@@ -67,7 +125,7 @@ public sealed class SearchOrdersTests
 
         User user = UserData.Create();
         Category category = CategoryData.Create();
-        Product keyboard = ProductData.CreateProduct(category.Id, 100m);
+        Product keyboard = ProductData.CreateProduct(category.Id, 100m, "BDT");
 
         await SeedAsync(user, category, keyboard);
 
@@ -82,7 +140,7 @@ public sealed class SearchOrdersTests
             "/api/v1/orders?sortColumn=TotalPrice&sortOrder=asc&page=1&pageSize=2", cancellationToken: TestContext.Current.CancellationToken);
 
         // Assert
-        Assert.Equal([100m, 200m], page!.Items.Select(order => order.TotalPriceAmount));
+        Assert.Equal([200m, 300m], page!.Items.Select(order => order.TotalPriceAmount));
         Assert.Equal(3, page.TotalCount);
         Assert.True(page.HasNextPage);
     }
@@ -95,7 +153,7 @@ public sealed class SearchOrdersTests
 
         User user = UserData.Create();
         Category category = CategoryData.Create();
-        Product keyboard = ProductData.CreateProduct(category.Id, 100m);
+        Product keyboard = ProductData.CreateProduct(category.Id, 100m, "BDT");
 
         await SeedAsync(user, category, keyboard);
 
