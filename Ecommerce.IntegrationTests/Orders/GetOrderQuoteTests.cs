@@ -112,15 +112,18 @@ public sealed class GetOrderQuoteTests
         Assert.Equal("Request.Unauthenticated", problem.Extensions["code"]?.ToString());
     }
 
-    [Fact]
-    public async Task GetOrderQuote_ShouldListEachProblemAndTotalTheGoodLines()
+    [Theory]
+    [InlineData("NOSUCHCODE")]
+    [InlineData("not a code!")]
+    [InlineData("")]
+    public async Task GetOrderQuote_ShouldListEachProblemAndTotalTheGoodLines(string couponCode)
     {
         // Arrange
         (Product mouse, Product keyboard) = await SeedAsync();
         var unknown = Guid.CreateVersion7();
 
         // Act: the International market, where only the mouse has a price.
-        OrderQuoteResponse quote = await QuoteAsync(_factory.Client, "International", "NOSUCHCODE", (unknown, 1), (keyboard.Id.Value, 1), (mouse.Id.Value, 1));
+        OrderQuoteResponse quote = await QuoteAsync(_factory.Client, "International", couponCode, (unknown, 1), (keyboard.Id.Value, 1), (mouse.Id.Value, 1));
 
         // Assert
         Assert.Equal(
