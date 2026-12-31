@@ -8,7 +8,7 @@ Implements the Application ports, including `IApplicationDbContext`. Persistence
 ApplicationDbContext.cs     DbContext + IApplicationDbContext + domain-event dispatch
 Auth/                       AuthService (bcrypt), PasswordHashingOptions, JwtService, JwtOptions, JwtOptionsSetup, JwtOptionsValidator, JwtBearerOptionsSetup
 Configurations/             {Entity}Configuration : IEntityTypeConfiguration<{Entity}>
-Data/                       DataSeeder (Bogus)
+Data/                       DataSeeder (users and coupons, Bogus), SampleCatalogSeeder, SampleCatalog, SampleDataOptions (+ Setup), SampleCatalog/ (catalog.json, pictures, SOURCES.md)
 DomainEvents/               IDomainEventsDispatcher, DomainEventsDispatcher
 Emails/                     EmailService (stub, no-op)
 Health/                     DatabaseHealthCheck, RedisHealthCheck (behind GET /health)
@@ -34,7 +34,7 @@ public sealed class ApplicationDbContext(DbContextOptions options, IDomainEvents
   2. Collects domain events from every tracked `IHasDomainEvents` with `PullDomainEvents()` (which empties each list), and calls `IDomainEventsDispatcher.DispatchAsync`.
   3. Rethrows `DbUpdateConcurrencyException` as `Application.Exceptions.ConcurrencyException`, which the API returns as 409.
 - `Product`, `Order` and `Coupon` have a concurrency token: a shadow `uint Version` mapped to PostgreSQL's `xmin` system column with `IsRowVersion()`. Two orders that read the same stock or the last coupon use can't both save, and two cancels of the same order can't both give the stock back. Npgsql doesn't create a column for `xmin`, so its migration only adds a history row.
-- **Dispatch is synchronous and in-request, after commit, with no outbox.** `DomainEventsDispatcher` creates a new DI scope per event and resolves every `IDomainEventHandler<TEvent>`. A handler exception surfaces to the HTTP request (→ 500) even though the data is already saved. Keep handlers idempotent and resilient.
+- **Dispatch is synchronous and in-request, after commit, with no outbox.** `DomainEventsDispatcher` creates a new DI scope per event and resolves every `IDomainEventHandler<TEvent>`. A handler exception surfaces to the HTTP request (→ 500) even though the data is already saved. Keep handlers idempotent and resilient. Inside an explicit transaction (`SampleCatalogSeeder`) dispatch runs before the commit.
 
 ---
 
@@ -126,10 +126,12 @@ internal sealed class ProductQueryRepository(NpgsqlDataSource dataSource) : IPro
 - Only for SQL that is better written by hand (see the Application guide). There are no generic or CRUD repositories: handlers use `IApplicationDbContext`.
 - `NpgsqlDataSource` is internal to Infrastructure; Application never sees a connection.
 - Write SQL against **snake_case** tables/columns and alias each column **`AS PascalCase`** to match the response property.
-- **Always parameterize values** (`@Param` plus an anonymous object). Never interpolate user input. Dynamic `ORDER BY` columns come **only from a whitelist array**; direction is normalized to `ASC`/`DESC`.
+- **Always parameterize values** (`@Param` plus an anonymous object, or `DynamicParameters` when their number varies). Never interpolate user input. Dynamic `ORDER BY` columns come **only from a whitelist array**; direction is normalized to `ASC`/`DESC`.
 - Get the paged total from a **separate `SELECT COUNT(*)`** sent with the page query in the same command (`QueryMultipleAsync`, one round trip), and return both as a `ProductSearchResult`. Build the `WHERE` clause once and use it in both statements so the total always matches the filters. A `COUNT(*) OVER ()` column was measured and is slower when there is no keyword (it sorts every matching row), but it was somewhat faster than the two statements when a keyword filtered the rows (the filter runs once instead of twice).
 - Every `ORDER BY` ends with the primary key (`p.id`), so rows with equal sort values keep one order and offset pages never repeat or skip a row.
 - A user keyword used with `ILIKE` goes through `EscapeLikePattern` (escapes `\`, `%`, `_`) and the SQL says `ESCAPE '\'`, so it matches as plain text. `products.name` has a trigram GIN index (`pg_trgm`, enabled with `HasPostgresExtension` in `OnModelCreating`) so the `'%...%'` search can use an index.
+- A specification filter is a containment test, `specifications @> @SpecN::jsonb`, so the GIN index can serve it. The parameter is built with `ProductConfiguration.ToJson`, so it has the stored shape. Values of one name are joined with `OR`, names with `AND`. Names and values are compared exactly, case included.
+- The category filters (`GetFiltersAsync`) group the specifications of a category's products in SQL. Equal counts are ordered with `COLLATE "C"`, so every server gives the same order.
 - Pass the `cancellationToken` through `CommandDefinition`.
 - Register each one in `AddPersistence`: `services.AddScoped<IXQueryRepository, XQueryRepository>();`.
 
@@ -143,7 +145,7 @@ internal sealed class ProductQueryRepository(NpgsqlDataSource dataSource) : IPro
 - The only acceptable hand edit is adding a data fix-up (`migrationBuilder.Sql(...)`) to a **new** migration you just generated, e.g. resetting values that the old schema forced (see `MakeOrderUpdatedOnUtcNullable`). Never edit a migration that has already been applied anywhere.
 - Before committing, check that the generated `Up`/`Down` contains only the change you intended; anything else means the model drifted.
 - In every other environment migrations are applied by the migration bundle (`deploy/migrations.Dockerfile`, run by `deploy/deploy.sh` before the containers switch), never at startup.
-- Migrations are applied at startup **in Development only**, by `app.PrepareDevelopmentDatabaseAsync()` (extension in `Ecommerce.API/Extensions/DevelopmentDatabaseExtensions.cs`). It runs `MigrateAsync()`, then `DataSeeder.SeedData` only if `users` is empty, so a restart keeps the data and doesn't insert the fixed accounts twice.
+- Migrations are applied at startup **in Development only**, by `app.PrepareDevelopmentDatabaseAsync()` (extension in `Ecommerce.API/Extensions/DevelopmentDatabaseExtensions.cs`). It runs `MigrateAsync()`, then `DataSeeder.SeedData` only if `users` is empty, so a restart keeps the data and doesn't insert the fixed accounts twice. Products come from `SampleCatalogSeeder` (see Seeding).
 
 ---
 
@@ -219,6 +221,13 @@ Consumers take `IOptions<T>`. Follow this pattern for new settings.
 
 ---
 
-## Seeding (`DataSeeder`, Development only)
+## Seeding
 
-Seeds 10 users (password `test1234`, random `IsAdmin`), 10 categories and 100 products (a BDT price only, no specifications) with Bogus, always through domain factories (`User.Create`, `Category.Create`, `Product.Create`).
+Everything goes through the domain factories.
+
+- **`DataSeeder`** (Development only, when `users` is empty): 10 users from Bogus and the two fixed accounts (all with password `test1234`), and the coupons.
+- **`SampleCatalogSeeder`** (a hosted service, any environment): with `SampleData:SeedCatalog` `true` and `products` empty, saves the 12 categories and 48 products of `Data/SampleCatalog/catalog.json`. A category with the same name, or else the same code (both are unique), is reused. It adds no users. `appsettings.Development.json` turns it on.
+  - One transaction holds `pg_try_advisory_xact_lock`, so of two instances starting at once one seeds and the other starts without waiting. A failure leaves no rows and is logged; the next start tries again. A catalog file that isn't valid stops the start (`InvalidDataException`).
+  - Pictures are saved through `IFileStorage` before the rows commit. Storage that is off, unavailable or too slow (20 s for all pictures) ends the pictures there: the products are saved, and the rest have none. A wrong key or a missing container throws instead, so nothing is seeded until it is fixed. Files can stay unused in storage when the commit fails.
+  - Registered after `StorageStartup`, which creates the container in Development.
+- The pictures are copied to the output and publish folders (`Ecommerce.Infrastructure.csproj`), so to the API's image. A new picture needs a line in `SOURCES.md` (`SampleCatalogTests`).

@@ -229,6 +229,8 @@ public sealed class SearchProductTests
     [InlineData("pageSize=10&keyword=ab")]
     [InlineData("pageSize=10&market=Europe")]
     [InlineData("pageSize=10&minPrice=10")]
+    [InlineData("pageSize=10&spec=Colour")]
+    [InlineData("pageSize=10&spec=")]
     public async Task SearchProduct_ShouldReturnBadRequest_WhenTheSearchIsInvalid(string queryString)
     {
         // Arrange
@@ -426,6 +428,120 @@ public sealed class SearchProductTests
 
         // From then on, the Redis client fails fast instead of holding each command until its 5 s timeout.
         Assert.True(secondTime < TimeSpan.FromSeconds(1), $"Second search took {secondTime}");
+    }
+
+    [Theory]
+    [InlineData("spec=Colour:Red", new[] { "A" })]
+    [InlineData("spec=Colour:Red&spec=Colour:Blue", new[] { "A", "B", "C" })]
+    [InlineData("spec=Colour:Red&spec=Colour:Blue&spec=Capacity:1.7%20L", new[] { "A", "B" })]
+    [InlineData("spec=Colour:Red&spec=Capacity:1%20L", new string[0])]
+    [InlineData("spec=Colour:Red&spec=Colour:Red", new[] { "A" })]
+    [InlineData("spec=%20Colour%20:%20Red%20", new[] { "A" })]
+    [InlineData("spec=colour:Red", new string[0])]
+    [InlineData("spec=Colour:red", new string[0])]
+    public async Task SearchProduct_ShouldMatchAnyValueOfANameAndEveryName_WhenSpecificationsAreGiven(string specs, string[] expectedNames)
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        Category category = CategoryData.Create();
+
+        await SeedAsync(category);
+        await SeedAsync(
+            ProductData.CreateProduct(category.Id, name: "A", specifications: ProductData.Specifications(("Colour", "Red"), ("Capacity", "1.7 L"))),
+            ProductData.CreateProduct(category.Id, name: "B", specifications: ProductData.Specifications(("Colour", "Blue"), ("Capacity", "1.7 L"))),
+            ProductData.CreateProduct(category.Id, name: "C", specifications: ProductData.Specifications(("Colour", "Blue"), ("Capacity", "1 L"))),
+            ProductData.CreateProduct(category.Id, name: "D"));
+
+        using HttpClient client = _factory.CreateClient();
+
+        // Act
+        PagedResponse<ProductResponse> result = await SearchAsync(client, $"{SearchUrl}&sortColumn=Name&{specs}");
+
+        // Assert
+        Assert.Equal(expectedNames, result.Items.Select(p => p.Name));
+        Assert.Equal(expectedNames.Length, result.TotalCount);
+    }
+
+    [Fact]
+    public async Task SearchProduct_ShouldCountEveryMatch_WhenSpecificationsAreCombinedWithTheOtherFilters()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        Category category = CategoryData.Create();
+        IReadOnlyList<ProductSpecification> red = ProductData.Specifications(("Colour", "Red"));
+
+        await SeedAsync(category);
+        await SeedAsync(
+            ProductData.CreateProduct(category.Id, currencyCode: "BDT", name: "Red mug", specifications: red),
+            ProductData.CreateProduct(category.Id, currencyCode: "BDT", name: "Red cup", specifications: red),
+            ProductData.CreateProduct(category.Id, currencyCode: "USD", name: "Red jug", specifications: red),
+            ProductData.CreateProduct(category.Id, currencyCode: "BDT", name: "Blue mug"));
+
+        using HttpClient client = _factory.CreateClient();
+
+        // Act
+        PagedResponse<ProductResponse> result = await SearchAsync(client, $"/api/v1/products?page=2&pageSize=1&sortColumn=Name&categoryId={category.Id.Value}&market=Bangladesh&keyword=red&spec=Colour:Red");
+
+        // Assert
+        Assert.Equal(["Red mug"], result.Items.Select(p => p.Name));
+        Assert.Equal(2, result.TotalCount);
+    }
+
+    [Theory]
+    [InlineData("12\" wide", "12 wide")]
+    [InlineData("back\\slash", "backslash")]
+    [InlineData("100%", "100")]
+    [InlineData("a_c", "abc")]
+    [InlineData("ratio 4:3", "ratio 4")]
+    [InlineData("🫖 sage", "sage")]
+    public async Task SearchProduct_ShouldMatchTheSpecificationAsPlainText_WhenItHasSpecialCharacters(string value, string otherValue)
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        Category category = CategoryData.Create();
+
+        await SeedAsync(category);
+        await SeedAsync(
+            ProductData.CreateProduct(category.Id, name: "Match", specifications: ProductData.Specifications(("Note", value))),
+            ProductData.CreateProduct(category.Id, name: "Other", specifications: ProductData.Specifications(("Note", otherValue))));
+
+        using HttpClient client = _factory.CreateClient();
+
+        // Act
+        PagedResponse<ProductResponse> result = await SearchAsync(client, $"{SearchUrl}&spec={Uri.EscapeDataString($"Note:{value}")}");
+
+        // Assert
+        Assert.Equal(["Match"], result.Items.Select(p => p.Name));
+    }
+
+    [Fact]
+    public async Task SearchProduct_ShouldNotCacheASpecificationSearch()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        Category category = CategoryData.Create();
+        IReadOnlyList<ProductSpecification> red = ProductData.Specifications(("Colour", "Red"));
+
+        await SeedAsync(category, ProductData.CreateProduct(category.Id, name: "Mug", specifications: red));
+
+        using HttpClient client = _factory.CreateClient();
+
+        const string url = "/api/v1/products?page=1&pageSize=10&spec=Colour:Red";
+
+        await SearchAsync(client, url);
+
+        // This row skips the handlers, so nothing would remove a cached search.
+        await SeedAsync(ProductData.CreateProduct(category.Id, name: "Cup", specifications: red));
+
+        // Act
+        PagedResponse<ProductResponse> result = await SearchAsync(client, url);
+
+        // Assert
+        Assert.Equal(2, result.TotalCount);
     }
 
     private static Task<PagedResponse<ProductResponse>> SearchAsync(HttpClient client)

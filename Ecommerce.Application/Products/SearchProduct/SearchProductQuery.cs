@@ -11,4 +11,5 @@ public record SearchProductQuery(
     int PageSize,
     string? SortColumn,
     string? SortOrder,
-    string? Market) : IQuery<PagedList<ProductResponse>>;
+    string? Market,
+    List<string>? Spec = null) : IQuery<PagedList<ProductResponse>>;

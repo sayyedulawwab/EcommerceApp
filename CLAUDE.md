@@ -61,7 +61,7 @@ docker compose -f docker-compose.yml -f docker-compose.override.yml --env-file .
 # API: http://localhost:5000 (direct) or http://localhost:8080 (via nginx); Grafana: http://localhost:3000
 ```
 
-- **In Development, startup runs `PrepareDevelopmentDatabaseAsync()`: it migrates, then seeds Bogus data only if `users` is empty.** The dev database keeps its data across restarts; to start fresh, drop it (or remove the Postgres volume).
+- **In Development, startup runs `PrepareDevelopmentDatabaseAsync()`: it migrates, then adds users and coupons only if `users` is empty. The sample catalog fills an empty `products` table (`SampleData:SeedCatalog`).** The dev database keeps its data across restarts; to start fresh, drop it (or remove the Postgres volume).
 
 ---
 

@@ -14,6 +14,7 @@
 #               POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD JWT_SECRET_KEY
 # Optional env: STRATEGY          bluegreen | recreate (default bluegreen)
 #               JWT_ISSUER JWT_AUDIENCE API_MEM_LIMIT
+#               SEED_SAMPLE_CATALOG   true = fill an empty products table with the sample catalog (default off)
 #               SMOKE_INSECURE    true = no certificate check in the smoke test (Traefik's self-signed default
 #                                 certificate, before the server has a real one)
 #               API_IMAGE MIGRATIONS_IMAGE   local image names (default ecommerce-api, ecommerce-migrations)
@@ -48,6 +49,7 @@ BUNDLE_DIR="$(val BUNDLE_DIR)"
 PUBLIC_HOST="$(val PUBLIC_HOST)"
 STRATEGY="$(val STRATEGY bluegreen)"
 SMOKE_INSECURE="$(val SMOKE_INSECURE false)"
+SEED_SAMPLE_CATALOG="$(val SEED_SAMPLE_CATALOG false)"
 API_IMAGE="$(val API_IMAGE ecommerce-api)"
 MIGRATIONS_IMAGE="$(val MIGRATIONS_IMAGE ecommerce-migrations)"
 DEPLOY_ROOT="$(val DEPLOY_ROOT /opt/ecommerce)"
@@ -58,6 +60,8 @@ KEEP_IMAGES=6 # newest image tags kept per image, on top of every tag a kept rel
 [[ "$ENV_NAME" =~ ^[a-z][a-z0-9-]*$ ]] || die "ENV_NAME must be lowercase, e.g. staging (got '$ENV_NAME')"
 [[ "$IMAGE_TAG" =~ ^[A-Za-z0-9_.-]+$ ]] || die "IMAGE_TAG has characters a Docker tag can not have: '$IMAGE_TAG'"
 [[ "$STRATEGY" == bluegreen || "$STRATEGY" == recreate ]] || die "STRATEGY must be bluegreen or recreate (got '$STRATEGY')"
+# The API refuses to start with any other value (.NET reads true and false in any case).
+[[ "${SEED_SAMPLE_CATALOG,,}" =~ ^(true|false)$ ]] || die "SEED_SAMPLE_CATALOG must be true or false (got '$SEED_SAMPLE_CATALOG')"
 [[ "$(val REDIS_DATABASE)" =~ ^[0-9]+$ ]] || die "REDIS_DATABASE must be a number (0-15), one per environment"
 [[ "$KEEP_RELEASES" =~ ^[0-9]+$ ]] && ((KEEP_RELEASES >= 2)) || KEEP_RELEASES=2
 # The API refuses to start with a shorter key; failing here keeps the running release untouched.
@@ -200,7 +204,7 @@ for c in database-postgres cache-redis; do
     || die "$c is not healthy: check the infrastructure stack (deploy/host/install-infra.sh)"
 done
 # Values go into the .env single-quoted (taken literally by docker compose), so a ' or a line break can't be in one.
-for k in "${REQUIRED[@]}" JWT_ISSUER JWT_AUDIENCE API_MEM_LIMIT; do
+for k in "${REQUIRED[@]}" JWT_ISSUER JWT_AUDIENCE API_MEM_LIMIT SEED_SAMPLE_CATALOG; do
   v="$(val "$k")"
   [[ "$v" != *"'"* && "$v" != *$'\n'* ]] || die "$k contains a ' or a line break, which the .env file can not hold"
 done
@@ -223,7 +227,7 @@ cp "$BUNDLE_DIR/app.compose.yml" "$NEW/"
     POSTGRES_PASSWORD "$(val POSTGRES_PASSWORD)" \
     JWT_SECRET_KEY "$(val JWT_SECRET_KEY)" \
     REDIS_DATABASE "$(val REDIS_DATABASE)"
-  for k in JWT_ISSUER JWT_AUDIENCE API_MEM_LIMIT; do
+  for k in JWT_ISSUER JWT_AUDIENCE API_MEM_LIMIT SEED_SAMPLE_CATALOG; do
     if [[ -n "$(val "$k")" ]]; then printf "%s='%s'\n" "$k" "$(val "$k")"; fi
   done
 } >"$NEW/.env"

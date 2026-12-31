@@ -24,7 +24,7 @@ paths:
 | Swagger UI, Scalar.AspNetCore           | Render that document at `/swagger` and `/scalar` (Development only) |
 | Microsoft.Extensions.Logging            | `ILogger<T>` with message templates; no third-party logging library |
 | OpenTelemetry                           | Logs/traces/metrics → OTLP collector → Loki/Tempo/Prometheus → Grafana |
-| Bogus                                   | Development data seeding (`DataSeeder`)                        |
+| Bogus                                   | Development users (`DataSeeder`)                               |
 | SonarAnalyzer.CSharp                    | Static analysis (warnings are errors)                          |
 | Testcontainers, Respawn, WebApplicationFactory | Integration tests against real PostgreSQL, Redis and Azurite |
 | ArchUnitNET                             | Architecture tests: layer dependency rules                     |
@@ -58,7 +58,7 @@ Each module uses the same name in every layer (plural folders in Domain, Applica
 | Module       | Aggregate(s)          | Operations                                               |
 | ------------ | --------------------- | -------------------------------------------------------- |
 | `Categories` | `Category`            | Add, Edit, Delete, GetCategories, GetCategoryById        |
-| `Products`   | `Product`, `ProductImage` | Add, Edit, Delete, GetProductById (with specifications, pictures and reviews), SearchProduct (Dapper, paged, cached except keyword searches, trigram-indexed keyword), AddProductImage, DeleteProductImage, GetProductImage |
+| `Products`   | `Product`, `ProductImage` | Add, Edit, Delete, GetProductById (with specifications, pictures and reviews), SearchProduct (Dapper, paged, cached except keyword and specification searches, trigram-indexed keyword), GetProductFilters (a category's specification values with counts; Dapper, cached), AddProductImage, DeleteProductImage, GetProductImage |
 | `Orders`     | `Order` → `OrderItem` | PlaceOrder (optional coupon), CancelOrder, SearchOrders (the user's own; paged, sorted, filtered) |
 | `Coupons`    | `Coupon`              | Add, Edit, Delete, GetCoupons (admins only)               |
 | `Reviews`    | `Review`              | AddReview                                                |

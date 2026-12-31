@@ -11,6 +11,7 @@ using Ecommerce.Application.Products.DeleteProduct;
 using Ecommerce.Application.Products.DeleteProductImage;
 using Ecommerce.Application.Products.EditProduct;
 using Ecommerce.Application.Products.GetProductById;
+using Ecommerce.Application.Products.GetProductFilters;
 using Ecommerce.Application.Products.SearchProduct;
 using Ecommerce.Domain.Abstractions;
 using Ecommerce.Domain.Products;
@@ -75,9 +76,29 @@ public class ProductsController() : ControllerBase
     [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
     public async Task<IActionResult> SearchProduct([FromQuery] SearchProductRequest request, IQueryHandler<SearchProductQuery, PagedList<ProductResponse>> handler, CancellationToken cancellationToken)
     {
-        var query = new SearchProductQuery(request.CategoryId, request.MinPrice, request.MaxPrice, request.Keyword, request.Page ?? 0, request.PageSize ?? 0, request.SortColumn, request.SortOrder, request.Market);
+        var query = new SearchProductQuery(request.CategoryId, request.MinPrice, request.MaxPrice, request.Keyword, request.Page ?? 0, request.PageSize ?? 0, request.SortColumn, request.SortOrder, request.Market, request.Spec);
 
         Result<PagedList<ProductResponse>> result = await handler.HandleAsync(query, cancellationToken);
+
+        if (result.IsFailure)
+        {
+            return result.Error.ToActionResult();
+        }
+
+        return Ok(result.Value);
+    }
+
+    // The literal segment wins over {id}, so "filters" is never read as a product ID.
+    [AllowAnonymous]
+    [MapToApiVersion(1)]
+    [HttpGet("filters")]
+    [ProducesResponseType(typeof(IReadOnlyList<ProductFilterResponse>), StatusCodes.Status200OK, "application/json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
+    public async Task<IActionResult> GetProductFilters([FromQuery] GetProductFiltersRequest request, IQueryHandler<GetProductFiltersQuery, IReadOnlyList<ProductFilterResponse>> handler, CancellationToken cancellationToken)
+    {
+        var query = new GetProductFiltersQuery(request.CategoryId, request.Market);
+
+        Result<IReadOnlyList<ProductFilterResponse>> result = await handler.HandleAsync(query, cancellationToken);
 
         if (result.IsFailure)
         {

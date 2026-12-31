@@ -91,8 +91,9 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
 
     }
 
-    // Web defaults write the property names in lower case: "name" and "value".
-    private static string ToJson(IReadOnlyList<ProductSpecification> specifications) =>
+    // Web defaults write the property names in lower case: "name" and "value". The product search builds its
+    // containment filters with this too, so they always have the stored shape.
+    internal static string ToJson(IReadOnlyList<ProductSpecification> specifications) =>
         JsonSerializer.Serialize(specifications.Select(specification => new StoredSpecification(specification.Name, specification.Value)), JsonSerializerOptions.Web);
 
     private static List<ProductSpecification> FromJson(string json) =>

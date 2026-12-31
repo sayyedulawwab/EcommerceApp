@@ -150,6 +150,9 @@ The same for `ecommerce-production` with `POSTGRES_DB=ecommerce_production`, `PU
 | `SMOKE_INSECURE` | no | `true` while Traefik serves its self-signed default certificate (no domain yet) |
 | `JWT_ISSUER`, `JWT_AUDIENCE` | no | default `Ecommerce` |
 | `API_MEM_LIMIT` | no | container memory limit, default `512m` |
+| `SEED_SAMPLE_CATALOG` | no | `true` fills an empty `products` table with the sample catalog; `false`, unset or empty means off |
+
+**Don't set `SEED_SAMPLE_CATALOG` before file storage is set up on the server.** Without storage the 48 products are saved without pictures, and a later start doesn't add them. **Remove the variable after the catalog is seeded:** while it is `true`, any start with an empty `products` table fills it again, so deleting the samples to enter real products would bring them back. It adds no users. If storage is unavailable or slow (20 s for all pictures) during that start, the products are kept with the pictures saved until then, and a warning is logged. A wrong storage key or a missing container is an error instead: nothing is seeded until it's fixed and the API restarted. To seed again, delete all the products and restart the API with the variable `true`. A start that fails while saving leaves no rows (at most unused files in storage), and the next one tries again.
 
 No `'` and no line breaks in any value: they go into the release `.env` single-quoted.
 

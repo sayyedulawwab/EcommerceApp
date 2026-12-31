@@ -1,14 +1,13 @@
 using System.Globalization;
 using Bogus;
-using Ecommerce.Domain.Categories;
 using Ecommerce.Domain.Coupons;
-using Ecommerce.Domain.Products;
 using Ecommerce.Domain.Users;
 using Ecommerce.Infrastructure.Auth;
 using Microsoft.Extensions.Options;
 
 namespace Ecommerce.Infrastructure.Data;
 
+// Accounts and coupons for a developer. Products and categories come from SampleCatalogSeeder.
 public static class DataSeeder
 {
     public static void SeedData(ApplicationDbContext context)
@@ -41,42 +40,6 @@ public static class DataSeeder
                 Domain.Users.Email.Create(emailAddress).Value,
                 passwordHash,
                 isAdmin));
-        }
-
-        // Seed product categories. Names are unique, and Bogus repeats departments, so draw until there are 10.
-        HashSet<string> categoryNames = [];
-
-        while (categoryNames.Count < 10)
-        {
-            categoryNames.Add(faker.Commerce.Department());
-        }
-
-        foreach (string categoryName in categoryNames)
-        {
-            CategoryName name = CategoryName.Create(categoryName).Value;
-            CategoryCode code = CategoryCode.Create(faker.Random.AlphaNumeric(5)).Value;
-
-            var category = Category.Create(name, code, DateTime.UtcNow);
-
-            context.Set<Category>().Add(category);
-        }
-
-        context.SaveChanges();
-
-        var productCategoryGuids = context.Set<Category>().Select(pc => pc.Id).ToList();
-
-        // Seed products
-        for (int i = 0; i < 100; i++)
-        {
-            ProductName name = ProductName.Create(faker.Commerce.ProductName()).Value;
-            ProductDescription description = ProductDescription.Create(faker.Commerce.ProductAdjective()).Value;
-            int quantity = faker.Random.Number(1, 100);
-            ProductPrices prices = ProductPrices.Create(faker.Finance.Amount(1, 1000), null).Value;
-            CategoryId categoryId = productCategoryGuids[i % productCategoryGuids.Count];
-
-            Product product = Product.Create(name, description, prices, [], quantity, categoryId, DateTime.UtcNow).Value;
-
-            context.Set<Product>().Add(product);
         }
 
         // Seed coupons.

@@ -62,6 +62,11 @@ internal static class ProductData
             DateTime.UtcNow).Value;
     }
 
+    public static IReadOnlyList<ProductSpecification> Specifications(params (string Name, string Value)[] pairs)
+    {
+        return [.. pairs.Select(pair => ProductSpecification.Create(pair.Name, pair.Value).Value)];
+    }
+
     // The methods below write rows this release never writes itself, so only SQL can make them.
 
     // An insert by the previous release, which doesn't know the specifications column.
