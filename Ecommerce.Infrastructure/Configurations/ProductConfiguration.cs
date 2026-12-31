@@ -1,7 +1,9 @@
-﻿using Ecommerce.Domain.Categories;
+﻿using System.Text.Json;
+using Ecommerce.Domain.Categories;
 using Ecommerce.Domain.Products;
 using Ecommerce.Domain.Shared;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace Ecommerce.Infrastructure.Configurations;
@@ -28,6 +30,26 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
         builder.Property(product => product.Description)
                .HasMaxLength(ProductDescription.MaxLength)
                .HasConversion(description => description.Value, value => ProductDescription.Create(value).Value);
+
+        // One jsonb column: [{"name": "...", "value": "..."}], in the order given. The database default is for the
+        // previous release, which inserts products without naming this column.
+        builder.Property(product => product.Specifications)
+               .HasColumnType("jsonb")
+               .HasDefaultValueSql("'[]'::jsonb")
+               .HasConversion(
+                   specifications => ToJson(specifications),
+                   json => FromJson(json),
+                   // Compares the items, not the list's reference, so EF Core also saves a change made inside the list.
+                   // The third function copies the list: the copy is what a later save compares against.
+                   new ValueComparer<IReadOnlyList<ProductSpecification>>(
+                       (left, right) => left!.SequenceEqual(right!),
+                       specifications => specifications.Aggregate(0, (hash, specification) => HashCode.Combine(hash, specification)),
+                       specifications => specifications.ToList()));
+
+        // For containment searches (specifications @> '[...]'). jsonb_path_ops supports only those, and is smaller.
+        builder.HasIndex(product => product.Specifications)
+               .HasMethod("gin")
+               .HasOperators("jsonb_path_ops");
 
         builder.Property(product => product.Quantity);
 
@@ -68,4 +90,15 @@ internal sealed class ProductConfiguration : IEntityTypeConfiguration<Product>
                .OnDelete(DeleteBehavior.Restrict);
 
     }
+
+    // Web defaults write the property names in lower case: "name" and "value".
+    private static string ToJson(IReadOnlyList<ProductSpecification> specifications) =>
+        JsonSerializer.Serialize(specifications.Select(specification => new StoredSpecification(specification.Name, specification.Value)), JsonSerializerOptions.Web);
+
+    private static List<ProductSpecification> FromJson(string json) =>
+        [.. JsonSerializer.Deserialize<List<StoredSpecification>>(json, JsonSerializerOptions.Web)!
+            .Select(stored => ProductSpecification.Create(stored.Name, stored.Value).Value)];
+
+    // The domain type has no public constructor, so it is read back through its Create method.
+    private sealed record StoredSpecification(string Name, string Value);
 }

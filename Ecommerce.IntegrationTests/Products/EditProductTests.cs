@@ -279,6 +279,128 @@ public sealed class EditProductTests
         Assert.Equal(100m, saved.Prices?.Usd);
     }
 
+    [Fact]
+    public async Task EditProduct_ShouldSaveTheSpecifications_WhenOnlyOneValueInTheListChanges()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        Category category = CategoryData.Create();
+        Product keyboard = ProductData.CreateProduct(category.Id, 100m, specifications: ColourAndSize("Red"));
+
+        await SeedAsync(category, keyboard);
+
+        using HttpClient adminClient = _factory.CreateAdminClient();
+
+        EditProductRequest request = CreateRequest(category.Id.Value) with
+        {
+            Specifications = [new ProductSpecificationRequest("Colour", "Blue"), new ProductSpecificationRequest("Size", "Full")]
+        };
+
+        // Act
+        HttpResponseMessage response = await adminClient.PutAsJsonAsync($"/api/v1/products/{keyboard.Id.Value}", request, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        Product saved = await FindAsync(keyboard.Id);
+
+        Assert.Equal(ColourAndSize("Blue"), saved.Specifications);
+    }
+
+    [Fact]
+    public async Task EditProduct_ShouldEmptyTheSpecifications_WhenTheListIsLeftOut()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        Category category = CategoryData.Create();
+        Product keyboard = ProductData.CreateProduct(category.Id, 100m, specifications: ColourAndSize("Red"));
+
+        await SeedAsync(category, keyboard);
+
+        JsonObject body = JsonSerializer.SerializeToNode(CreateRequest(category.Id.Value), JsonSerializerOptions.Web)!.AsObject();
+        Assert.True(body.Remove("specifications"));
+
+        using HttpClient adminClient = _factory.CreateAdminClient();
+
+        // Act
+        HttpResponseMessage response = await adminClient.PutAsJsonAsync($"/api/v1/products/{keyboard.Id.Value}", body, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        Product saved = await FindAsync(keyboard.Id);
+
+        Assert.Empty(saved.Specifications);
+    }
+
+    [Fact]
+    public async Task EditProduct_ShouldReturnBadRequestAndKeepTheSpecifications_WhenAnItemIsNull()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        Category category = CategoryData.Create();
+        Product keyboard = ProductData.CreateProduct(category.Id, 100m, specifications: ColourAndSize("Red"));
+
+        await SeedAsync(category, keyboard);
+
+        using HttpClient adminClient = _factory.CreateAdminClient();
+
+        EditProductRequest request = CreateRequest(category.Id.Value) with { Specifications = [null!] };
+
+        // Act
+        HttpResponseMessage response = await adminClient.PutAsJsonAsync($"/api/v1/products/{keyboard.Id.Value}", request, cancellationToken: TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        Product saved = await FindAsync(keyboard.Id);
+
+        Assert.Equal(ColourAndSize("Red"), saved.Specifications);
+    }
+
+    // The API always gives a product a new list, which EF Core would notice anyway. This changes the loaded list
+    // itself, which only a value comparer that looks at the items notices.
+    [Fact]
+    public async Task EditProduct_ShouldSaveTheSpecifications_WhenTheLoadedListIsChangedInPlace()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        Category category = CategoryData.Create();
+        Product keyboard = ProductData.CreateProduct(category.Id, 100m, specifications: ColourAndSize("Red"));
+
+        await SeedAsync(category, keyboard);
+
+        // Act
+        await _factory.ExecuteScopeAsync(async sp =>
+        {
+            ApplicationDbContext db = sp.GetRequiredService<ApplicationDbContext>();
+            Product product = await db.Set<Product>().SingleAsync(p => p.Id == keyboard.Id);
+
+            List<ProductSpecification> loaded = Assert.IsType<List<ProductSpecification>>(product.Specifications);
+            loaded[0] = ProductSpecification.Create("Colour", "Blue").Value;
+
+            await db.SaveChangesAsync();
+        });
+
+        // Assert
+        Product saved = await FindAsync(keyboard.Id);
+
+        Assert.Equal(ColourAndSize("Blue"), saved.Specifications);
+    }
+
+    private static List<ProductSpecification> ColourAndSize(string colour)
+    {
+        return
+        [
+            ProductSpecification.Create("Colour", colour).Value,
+            ProductSpecification.Create("Size", "Full").Value
+        ];
+    }
+
     private static EditProductRequest CreateRequest(Guid categoryId)
     {
         return new EditProductRequest

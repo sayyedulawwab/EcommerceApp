@@ -107,12 +107,40 @@ internal sealed class ProductQueryRepository(NpgsqlDataSource dataSource) : IPro
             PageSize = pageSize
         }, cancellationToken: cancellationToken);
 
-        await using SqlMapper.GridReader grid = await connection.QueryMultipleAsync(command);
+        List<ProductResponse> products;
+        long totalCount;
 
-        IEnumerable<ProductResponse> products = await grid.ReadAsync<ProductResponse>();
-        long totalCount = await grid.ReadSingleAsync<long>();
+        await using (SqlMapper.GridReader grid = await connection.QueryMultipleAsync(command))
+        {
+            products = [.. await grid.ReadAsync<ProductResponse>()];
+            totalCount = await grid.ReadSingleAsync<long>();
+        }
 
-        return new ProductSearchResult([.. products], totalCount);
+        await AddImagesAsync(connection, products, cancellationToken);
+
+        return new ProductSearchResult(products, totalCount);
+    }
+
+    // The pictures of the whole page in one query, not one per product.
+    private static async Task AddImagesAsync(NpgsqlConnection connection, List<ProductResponse> products, CancellationToken cancellationToken)
+    {
+        if (products.Count == 0)
+        {
+            return;
+        }
+
+        CommandDefinition command = new(
+            "SELECT product_id AS ProductId, id AS Id FROM product_images WHERE product_id = ANY(@ProductIds) ORDER BY product_id, position;",
+            new { ProductIds = products.Select(product => product.Id).ToArray() },
+            cancellationToken: cancellationToken);
+
+        ILookup<Guid, Guid> images = (await connection.QueryAsync<(Guid ProductId, Guid Id)>(command))
+            .ToLookup(row => row.ProductId, row => row.Id);
+
+        foreach (ProductResponse product in products)
+        {
+            product.Images.AddRange(images[product.Id].Select(id => new ProductImageResponse { Id = id }));
+        }
     }
 
     // ILIKE treats % and _ as wildcards and \ as the escape character, so each one gets a \ in front of it.

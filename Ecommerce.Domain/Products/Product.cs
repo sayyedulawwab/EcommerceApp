@@ -7,11 +7,14 @@ namespace Ecommerce.Domain.Products;
 
 public sealed class Product : AggregateRoot<ProductId>
 {
-    private Product(ProductId id, ProductName name, ProductDescription description, ProductPrices prices, int quantity, CategoryId categoryId, DateTime createdOnUtc) : base(id)
+    public const int MaxSpecifications = 20;
+
+    private Product(ProductId id, ProductName name, ProductDescription description, ProductPrices prices, IReadOnlyList<ProductSpecification> specifications, int quantity, CategoryId categoryId, DateTime createdOnUtc) : base(id)
     {
         Name = name;
         Description = description;
         SetPrices(prices);
+        Specifications = [.. specifications];
         Quantity = quantity;
         CategoryId = categoryId;
         CreatedOnUtc = createdOnUtc;
@@ -32,29 +35,31 @@ public sealed class Product : AggregateRoot<ProductId>
     // Nullable because a later release stops writing them, and a rollback from it must still load those rows.
     public decimal? PriceAmount { get; private set; }
     public Currency? PriceCurrency { get; private set; }
+    // In the order they were given, which is the order they are shown in.
+    public IReadOnlyList<ProductSpecification> Specifications { get; private set; }
     public int Quantity { get; private set; }
     public DateTime CreatedOnUtc { get; private set; }
     public DateTime? UpdatedOnUtc { get; private set; }
 
-    public static Result<Product> Create(ProductName name, ProductDescription description, ProductPrices prices, int quantity, CategoryId categoryId, DateTime createdOnUtc)
+    public static Result<Product> Create(ProductName name, ProductDescription description, ProductPrices prices, IReadOnlyList<ProductSpecification> specifications, int quantity, CategoryId categoryId, DateTime createdOnUtc)
     {
-        Result valid = Validate(quantity);
+        Result valid = Validate(specifications, quantity);
 
         if (valid.IsFailure)
         {
             return Result.Failure<Product>(valid.Error);
         }
 
-        var product = new Product(ProductId.New(), name, description, prices, quantity, categoryId, createdOnUtc);
+        var product = new Product(ProductId.New(), name, description, prices, specifications, quantity, categoryId, createdOnUtc);
 
         product.RecordDomainEvent(new ProductCreatedDomainEvent(product.Id));
 
         return product;
     }
 
-    public static Result Update(Product product, ProductName name, ProductDescription description, ProductPrices prices, int quantity, CategoryId categoryId, DateTime updatedOnUtc)
+    public static Result Update(Product product, ProductName name, ProductDescription description, ProductPrices prices, IReadOnlyList<ProductSpecification> specifications, int quantity, CategoryId categoryId, DateTime updatedOnUtc)
     {
-        Result valid = Validate(quantity);
+        Result valid = Validate(specifications, quantity);
 
         if (valid.IsFailure)
         {
@@ -64,6 +69,7 @@ public sealed class Product : AggregateRoot<ProductId>
         product.Name = name;
         product.Description = description;
         product.SetPrices(prices);
+        product.Specifications = [.. specifications];
         product.Quantity = quantity;
         product.CategoryId = categoryId;
         product.UpdatedOnUtc = updatedOnUtc;
@@ -80,8 +86,18 @@ public sealed class Product : AggregateRoot<ProductId>
         PriceCurrency = preferred.Currency;
     }
 
-    private static Result Validate(int quantity)
+    private static Result Validate(IReadOnlyList<ProductSpecification> specifications, int quantity)
     {
+        if (specifications.Count > MaxSpecifications)
+        {
+            return Result.Failure(ProductErrors.TooManySpecifications);
+        }
+
+        if (specifications.DistinctBy(specification => specification.Name, StringComparer.OrdinalIgnoreCase).Count() != specifications.Count)
+        {
+            return Result.Failure(ProductErrors.DuplicateSpecification);
+        }
+
         if (quantity < 0)
         {
             return Result.Failure(ProductErrors.InvalidQuantity);

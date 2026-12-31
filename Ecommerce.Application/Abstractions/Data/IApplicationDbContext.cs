@@ -15,6 +15,7 @@ public interface IApplicationDbContext
     DbSet<Category> Categories { get; }
     DbSet<Coupon> Coupons { get; }
     DbSet<Product> Products { get; }
+    DbSet<ProductImage> ProductImages { get; }
     DbSet<Order> Orders { get; }
     DbSet<Review> Reviews { get; }
     DbSet<User> Users { get; }

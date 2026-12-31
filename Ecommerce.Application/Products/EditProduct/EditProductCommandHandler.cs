@@ -33,9 +33,12 @@ internal sealed class EditProductCommandHandler(
         Result<ProductDescription> description = ProductDescription.Create(request.Description);
         Result<ProductPrices> prices = ProductPrices.Create(request.PriceBdt, request.PriceUsd);
 
-        if (name.IsFailure || description.IsFailure || prices.IsFailure)
+        // A request without the list empties it: PUT replaces the whole product.
+        List<Result<ProductSpecification>> specifications = [.. (request.Specifications ?? []).Select(item => ProductSpecification.Create(item.Name, item.Value))];
+
+        if (name.IsFailure || description.IsFailure || prices.IsFailure || specifications.Exists(specification => specification.IsFailure))
         {
-            return Result.Failure<Guid>(ValidationError.Collect(name, description, prices));
+            return Result.Failure<Guid>(ValidationError.Collect([name, description, prices, .. specifications]));
         }
 
         Result updateResult = Product.Update(
@@ -43,6 +46,7 @@ internal sealed class EditProductCommandHandler(
             name.Value,
             description.Value,
             prices.Value,
+            [.. specifications.Select(specification => specification.Value)],
             request.Quantity,
             new CategoryId(request.CategoryId),
             timeProvider.GetUtcNow().UtcDateTime);

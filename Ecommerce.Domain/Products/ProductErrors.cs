@@ -40,6 +40,16 @@ public static class ProductErrors
        "The product doesn't have enough stock for the requested quantity",
        HttpStatusCode.Conflict);
 
+    public static readonly Error TooManySpecifications = new(
+       "Product.TooManySpecifications",
+       "A product can have at most 20 specifications",
+       HttpStatusCode.BadRequest);
+
+    public static readonly Error DuplicateSpecification = new(
+       "Product.DuplicateSpecification",
+       "A product can't have two specifications with the same name, ignoring upper and lower case",
+       HttpStatusCode.BadRequest);
+
     // Order lines keep a reference to the product, so deleting it would change customers' order history.
     public static readonly Error HasOrders = new(
        "Product.HasOrders",

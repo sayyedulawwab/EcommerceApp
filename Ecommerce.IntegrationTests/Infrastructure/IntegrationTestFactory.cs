@@ -18,6 +18,7 @@ using System.Security.Cryptography;
 using StackExchange.Redis;
 using System.Data.Common;
 using System.Net.Http.Headers;
+using Testcontainers.Azurite;
 using Testcontainers.PostgreSql;
 using Testcontainers.Redis;
 
@@ -30,6 +31,8 @@ public sealed class IntegrationTestFactory
     private readonly PostgreSqlContainer _postgres;
 
     private readonly RedisContainer _redis;
+
+    private readonly AzuriteContainer _azurite;
 
     private ConnectionMultiplexer _redisConnection = default!;
 
@@ -58,13 +61,16 @@ public sealed class IntegrationTestFactory
         _redis = new RedisBuilder("redis:8.10.3")
             .Build();
 
+        _azurite = new AzuriteBuilder("mcr.microsoft.com/azure-storage/azurite:3.38.0")
+            .Build();
+
         // The auth cookies are Secure, and the clients' cookie jar only sends Secure cookies over https.
         ClientOptions.BaseAddress = new Uri("https://localhost");
     }
 
     public async ValueTask InitializeAsync()
     {
-        await Task.WhenAll(_postgres.StartAsync(), _redis.StartAsync());
+        await Task.WhenAll(_postgres.StartAsync(), _redis.StartAsync(), _azurite.StartAsync());
 
         // allowAdmin lets the reset flush the cache between tests.
         _redisConnection = await ConnectionMultiplexer.ConnectAsync($"{_redis.GetConnectionString()},allowAdmin=true");
@@ -193,6 +199,8 @@ public sealed class IntegrationTestFactory
 
         await _redis.DisposeAsync();
 
+        await _azurite.DisposeAsync();
+
         await base.DisposeAsync();
     }
 
@@ -228,6 +236,9 @@ public sealed class IntegrationTestFactory
                 {
                     ["ConnectionStrings:Database"] = ConnectionString,
                     ["ConnectionStrings:Redis"] = _redis.GetConnectionString(),
+                    ["Storage:Provider"] = "Azure",
+                    ["Storage:Azure:ConnectionString"] = _azurite.GetConnectionString(),
+                    ["Storage:Azure:Container"] = "test-files",
                     // A new random signing key for every run: no key is committed anywhere.
                     ["Jwt:SecretKey"] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(48)),
                     // The lowest accepted bcrypt cost, so the many logins in these tests stay fast.

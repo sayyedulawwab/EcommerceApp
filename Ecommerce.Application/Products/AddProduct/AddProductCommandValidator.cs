@@ -13,6 +13,7 @@ public class AddProductCommandValidator : AbstractValidator<AddProductCommand>
         RuleFor(c => c.PriceUsd).GreaterThan(0).PrecisionScale(ProductPrices.Precision, ProductPrices.Scale, true);
         RuleFor(c => c.Quantity).GreaterThanOrEqualTo(0);
         RuleFor(c => c.CategoryId).NotEmpty();
-
+        RuleFor(c => c.Specifications).ValidSpecifications();
+        RuleForEach(c => c.Specifications).NotNull().SetValidator(new ProductSpecificationItemValidator());
     }
 }

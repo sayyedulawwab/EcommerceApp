@@ -241,6 +241,13 @@ namespace Ecommerce.Infrastructure.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("quantity");
 
+                    b.Property<string>("Specifications")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("specifications")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
                     b.Property<DateTime?>("UpdatedOnUtc")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_on_utc");
@@ -263,7 +270,60 @@ namespace Ecommerce.Infrastructure.Migrations
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Name"), "gin");
                     NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Name"), new[] { "gin_trgm_ops" });
 
+                    b.HasIndex("Specifications")
+                        .HasDatabaseName("ix_products_specifications");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Specifications"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Specifications"), new[] { "jsonb_path_ops" });
+
                     b.ToTable("products", (string)null);
+                });
+
+            modelBuilder.Entity("Ecommerce.Domain.Products.ProductImage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("content_type");
+
+                    b.Property<DateTime>("CreatedOnUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_on_utc");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer")
+                        .HasColumnName("position");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("product_id");
+
+                    b.Property<long>("SizeInBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("size_in_bytes");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("storage_key");
+
+                    b.HasKey("Id")
+                        .HasName("pk_product_images");
+
+                    b.HasIndex("ProductId", "Position")
+                        .IsUnique()
+                        .HasDatabaseName("ix_product_images_product_id_position");
+
+                    b.ToTable("product_images", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_product_images_position", "position BETWEEN 1 AND 5");
+                        });
                 });
 
             modelBuilder.Entity("Ecommerce.Domain.Reviews.Review", b =>
@@ -540,6 +600,16 @@ namespace Ecommerce.Infrastructure.Migrations
                         });
 
                     b.Navigation("Prices");
+                });
+
+            modelBuilder.Entity("Ecommerce.Domain.Products.ProductImage", b =>
+                {
+                    b.HasOne("Ecommerce.Domain.Products.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_product_images_products_product_id");
                 });
 
             modelBuilder.Entity("Ecommerce.Domain.Reviews.Review", b =>

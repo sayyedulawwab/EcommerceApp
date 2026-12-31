@@ -11,9 +11,12 @@ Abstractions/
   Data/        IApplicationDbContext (DbSets + SaveChangesAsync)
   Emails/      IEmailService
   Messaging/   ICommand, ICommand<T>, IQuery<T>, ICommandHandler<...>, IQueryHandler<...>
+  Storage/     IFileStorage (save, open for reading, delete), StoredFile, FileStorageErrors
 Exceptions/    ConcurrencyException
 {Module}/
   {Entity}Response.cs            shared response at module root
+  ProductSpecificationItem.cs    input shared by add and edit, with its validator and list rules (Products)
+  ProductImageFiles.cs           deletes picture files and logs the ones it can't (Products)
   {Verb}{Entity}/                one folder per operation
     {Verb}{Entity}Command.cs | {Name}Query.cs
     {...}Handler.cs
@@ -56,15 +59,15 @@ Controllers inject the closed handler interface directly (`ICommandHandler<AddPr
 
 ## Commands & queries
 
-**Positional records**, one per file, carrying **primitives only** (`Guid`, `string`, `decimal`, `int`, nullable for optional filters). Never use domain types.
+**Positional records**, one per file, carrying **primitives only** (`Guid`, `string`, `decimal`, `int`, nullable for optional filters). Never use domain types. The exception is an upload: `AddProductImageCommand` carries the file as a `Stream`.
 
 ```csharp
-public record AddProductCommand(string Name, string Description, decimal? PriceBdt, decimal? PriceUsd, int Quantity, Guid CategoryId) : ICommand<Guid>;
+public record AddProductCommand(string Name, string Description, decimal? PriceBdt, decimal? PriceUsd, int Quantity, Guid CategoryId, List<ProductSpecificationItem>? Specifications = null) : ICommand<Guid>;
 public record EditCategoryCommand(Guid Id, string Name, string Code) : ICommand<Guid>;
 public record DeleteCategoryCommand(Guid Id) : ICommand<Guid>;
 
 public record GetCategoriesQuery() : IQuery<IReadOnlyList<CategoryResponse>>;
-public record GetProductByIdQuery(Guid Id) : IQuery<ProductResponse>;
+public record GetProductByIdQuery(Guid Id) : IQuery<ProductDetailResponse>;
 public record SearchProductQuery(Guid? CategoryId, decimal? MinPrice, decimal? MaxPrice, string? Keyword,
     int Page, int PageSize, string? SortColumn, string? SortOrder, string? Market) : IQuery<PagedList<ProductResponse>>;
 
@@ -73,8 +76,8 @@ public record OrderStockItem(Guid ProductId, int Quantity);
 public record PlaceOrderCommand(Guid UserId, List<OrderStockItem> OrderStockItems) : ICommand<Guid>;
 ```
 
-- **Write commands return `Guid`**: the affected entity's id (create, edit and delete alike).
-- List queries return `IReadOnlyList<{Entity}Response>`. Single-item queries return `{Entity}Response`. Paged queries return `PagedList<{Entity}Response>`.
+- **Write commands return `Guid`**: the affected entity's id (create, edit and delete alike). The exception is `DeleteProductImageCommand`, an `ICommand` with no value (204).
+- List queries return `IReadOnlyList<{Entity}Response>`. Single-item queries return `{Entity}Response`, or `{Entity}DetailResponse` when one item has more fields than the list (`ProductDetailResponse` adds `specifications`). Paged queries return `PagedList<{Entity}Response>`.
 - The acting user is a command field (`Guid UserId`) supplied by the controller from JWT claims.
 - Login is a command (`LoginUserCommand : ICommand<AuthTokensResponse>`) because it stores a refresh token (and may rehash the password). Queries stay read-only.
 
@@ -139,6 +142,7 @@ Rules:
   8. `return entity.Id.Value;` (implicit `Result<Guid>`).
 - Timestamps always come from `timeProvider.GetUtcNow().UtcDateTime`.
 - Pass `cancellationToken` through every async call.
+- A file that belongs to a row is stored before the row. When saving the row fails, delete the file only after checking that the row isn't there: PostgreSQL can commit a row whose answer is lost (`AddProductImageCommandHandler`).
 - Side effects such as email belong in a domain-event handler, not inline here.
 
 ---
@@ -164,6 +168,7 @@ public class AddProductCommandValidator : AbstractValidator<AddProductCommand>
 - **Every command has a validator, and a query that takes user input gets one too** (`SearchProductQueryValidator`: sort column whitelist, page size at most 100).
 - **Every command has a validator.** String fields get `.MaximumLength(...)` matching their column (names/codes/emails 200, descriptions 2000), prices get `.GreaterThan(0)` and `.PrecisionScale(...)` matching `decimal(18, 2)`, and stock quantities get `.GreaterThanOrEqualTo(0)`. The value objects check the same rules again, so the validator is for early, per-field feedback, not the only guard.
 - Collections: `RuleFor(c => c.Items).NotEmpty();` plus `RuleForEach(c => c.Items).NotNull().ChildRules(item => { item.RuleFor(i => i.Quantity).GreaterThan(0); });` (see `PlaceOrderCommandValidator`). `NotNull()` is needed: the JSON reader accepts `null` as a list item, and `ChildRules` skips it.
+- A list that two commands take has its rules in one place: the specifications use `ValidSpecifications()` (the whole list) and `ProductSpecificationItemValidator` (each item) from `Products/`.
 - **An error carries the name the client sent.** When a command's property is named differently from the request's (`ExpiresOnUtc` and `ExpiresOn`), end the rule with `.OverridePropertyName("ExpiresOn")`. A request that can't be bound already uses the request's name, so a client sees one name per field.
 - On failure the decorator returns `ValidationError` (400). Its `Errors` contains `Error.BadRequest(PropertyName, ErrorMessage)` per failure, and the handler is never called.
 
@@ -250,8 +255,8 @@ Rules:
 ## Caching
 
 - Handlers inject **`HybridCache`** (from `Microsoft.Extensions.Caching.Abstractions`) directly. It is already an abstraction with a replaceable implementation, like `ILogger<T>`, so there is no wrapper port. Infrastructure registers the implementation (see its guide).
-- **Cached queries** build the key inline in the `GetOrCreateAsync` call from the normalized values the query uses (`$"products:v2:{market}:{page}:{pageSize}:{sortColumn}:{sortOrder}:{categoryId}:{minPrice}:{maxPrice}"`, invariant culture; raise the version whenever the cached shape changes, because two releases share Redis during a deploy), never from raw request text, so two requests for the same page share an entry and random input can't flood the cache. Free text is the unbounded part of a key: `SearchProduct` skips the cache when a keyword is present. They call `cache.GetOrCreateAsync(key, factory, tags: [ProductCache.Tag], cancellationToken: ...)`; the factory runs the query on a miss. Cached types must round-trip through `System.Text.Json` (public `init`/`set` properties).
-- **Writes that affect cached data** call `await ProductCache.ClearAsync(cache, logger, cancellationToken);` **after** `SaveChangesAsync` (Add/Edit/Delete product, PlaceOrder, CancelOrder). It calls `RemoveByTagAsync` and, if that throws, logs a warning instead of failing: the data is already saved, so the request succeeds and stale entries expire on their own. Give a new module its own tag constant.
+- **Cached queries** build the key inline in the `GetOrCreateAsync` call from the normalized values the query uses (`$"products:v3:{market}:{page}:{pageSize}:{sortColumn}:{sortOrder}:{categoryId}:{minPrice}:{maxPrice}"`, invariant culture; raise the version whenever the cached shape changes, because two releases share Redis during a deploy), never from raw request text, so two requests for the same page share an entry and random input can't flood the cache. Free text is the unbounded part of a key: `SearchProduct` skips the cache when a keyword is present. They call `cache.GetOrCreateAsync(key, factory, tags: [ProductCache.Tag], cancellationToken: ...)`; the factory runs the query on a miss. Cached types must round-trip through `System.Text.Json` (public `init`/`set` properties).
+- **Writes that affect cached data** call `await ProductCache.ClearAsync(cache, logger, cancellationToken);` **after** `SaveChangesAsync` (Add/Edit/Delete product, add and delete a picture, PlaceOrder, CancelOrder). It calls `RemoveByTagAsync` and, if that throws, logs a warning instead of failing: the data is already saved, so the request succeeds and stale entries expire on their own. Give a new module its own tag constant.
 - `HybridCache` has no cross-instance invalidation for the in-memory layer (see the root guide's Known Quirks).
 
 ---

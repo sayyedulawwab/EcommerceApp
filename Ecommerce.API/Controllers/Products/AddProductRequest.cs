@@ -11,4 +11,6 @@ public record AddProductRequest
     [JsonRequired] public decimal? PriceUsd { get; init; }
     [JsonRequired] public int Quantity { get; init; }
     [JsonRequired] public Guid CategoryId { get; init; }
+    // Optional: left out or null saves an empty list.
+    public List<ProductSpecificationRequest>? Specifications { get; init; }
 }

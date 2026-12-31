@@ -9,20 +9,27 @@ using Microsoft.EntityFrameworkCore;
 namespace Ecommerce.Application.Products.GetProductById;
 internal sealed class GetProductByIdQueryHandler(
     IApplicationDbContext dbContext)
-    : IQueryHandler<GetProductByIdQuery, ProductResponse>
+    : IQueryHandler<GetProductByIdQuery, ProductDetailResponse>
 {
-    public async Task<Result<ProductResponse>> HandleAsync(GetProductByIdQuery request, CancellationToken cancellationToken)
+    public async Task<Result<ProductDetailResponse>> HandleAsync(GetProductByIdQuery request, CancellationToken cancellationToken)
     {
         Product? product = await dbContext.Products.AsNoTracking().FirstOrDefaultAsync(product => product.Id == new ProductId(request.Id), cancellationToken);
 
         if (product is null)
         {
-            return Result.Failure<ProductResponse>(ProductErrors.NotFound);
+            return Result.Failure<ProductDetailResponse>(ProductErrors.NotFound);
         }
 
         IReadOnlyList<Review> reviews = await dbContext.Reviews.AsNoTracking().Where(review => review.ProductId == product.Id).ToListAsync(cancellationToken);
 
-        var productResponse = new ProductResponse()
+        List<ProductImageResponse> images = await dbContext.ProductImages
+            .AsNoTracking()
+            .Where(image => image.ProductId == product.Id)
+            .OrderBy(image => image.Position)
+            .Select(image => new ProductImageResponse { Id = image.Id.Value })
+            .ToListAsync(cancellationToken);
+
+        var productResponse = new ProductDetailResponse()
         {
             Id = product.Id.Value,
             Name = product.Name.Value,
@@ -33,6 +40,12 @@ internal sealed class GetProductByIdQueryHandler(
             CategoryId = product.CategoryId.Value,
             CreatedOnUtc = product.CreatedOnUtc,
             UpdatedOnUtc = product.UpdatedOnUtc,
+            Specifications = product.Specifications.Select(specification => new ProductSpecificationResponse
+            {
+                Name = specification.Name,
+                Value = specification.Value
+            }).ToList(),
+            Images = images,
             Reviews = reviews.Select(review => new ReviewResponse
             {
                 ReviewId = review.Id.Value,

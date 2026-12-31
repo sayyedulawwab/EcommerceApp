@@ -41,7 +41,8 @@ for d in otel loki tempo prometheus grafana/provisioning; do
 done
 
 echo "==> docker compose up (project ecommerce-infra) as $AGENT_USER"
-sudo -u "$AGENT_USER" docker compose -f "$DEST/infra.compose.yml" --env-file "$ENV_FILE" up -d --remove-orphans
+# Azurite is for Development only: its account key is public, and the API containers here could reach it.
+sudo -u "$AGENT_USER" docker compose -f "$DEST/infra.compose.yml" --env-file "$ENV_FILE" up -d --remove-orphans --scale storage-azurite=0
 
 echo "==> Waiting for PostgreSQL and Redis to be healthy"
 for c in database-postgres cache-redis; do

@@ -20,7 +20,8 @@ Before you deploy a tag's code anywhere, upgrade the packages that the error nam
 
 ## Features
 
-- **Products:** add, edit, delete, get by id (with its reviews), and search with filtering, sorting, paging and Redis caching (HybridCache: in-memory in front of Redis, cleared by tag)
+- **Products:** add, edit, delete, get by id (with its specifications, pictures and reviews), and search with filtering, sorting, paging and Redis caching (HybridCache: in-memory in front of Redis, cleared by tag)
+- **Product pictures:** up to 5 per product (JPEG, PNG or WebP, at most 5 MB), added and deleted by admins, readable by anyone
 - **Categories:** add, edit, delete, list, and get by id
 - **Orders:** place an order for the signed-in user (with an optional coupon), cancel it before payment, and list the user's own orders
 - **Reviews:** rate (1–5) and comment on a product
@@ -31,6 +32,7 @@ Before you deploy a tag's code anywhere, upgrade the packages that the error nam
 - **.NET 10**, ASP.NET Core controllers, API versioning (`/api/v1/...`)
 - **PostgreSQL** with **EF Core** (write side and migrations) and **Dapper** (read-side queries)
 - **Redis** for caching
+- **Azure Blob Storage** for files (Azurite locally), behind `IFileStorage`, for product pictures
 - **FluentValidation**, **Scrutor** (handler registration and decorators)
 - **Microsoft.Extensions.Logging** and **OpenTelemetry**, exported through an OTLP collector to Loki, Tempo and Prometheus, and viewed in Grafana
 - **xUnit**, **Testcontainers**, **Respawn**, **ArchUnitNET**
@@ -41,7 +43,7 @@ Before you deploy a tag's code anywhere, upgrade the packages that the error nam
 ```
 Ecommerce.Domain                 Entities, value objects, domain events
 Ecommerce.Application            Commands, queries, handlers, validators, decorators, IApplicationDbContext
-Ecommerce.Infrastructure         EF Core, Dapper query repositories, Redis cache, JWT, password hashing
+Ecommerce.Infrastructure         EF Core, Dapper query repositories, Redis cache, file storage, JWT, password hashing
 Ecommerce.API                    Controllers, error mapping, middleware, startup
 Ecommerce.Domain.UnitTests       Domain rules (no database, no mocks)
 Ecommerce.Application.UnitTests  Validator rules (no database, no mocks)
@@ -55,7 +57,7 @@ Prerequisites: the .NET 10 SDK and Docker Desktop.
 
 1. Copy `.env.example` to `.env.dev` and fill in the values. `.env.*` files are ignored by git, so the secrets stay on your machine. `JWT_SECRET_KEY` has no default and must be at least 32 bytes; the API will not start without it. Generate one with `openssl rand -base64 48`. To run the API on the host with `dotnet run` instead, store the key with `dotnet user-secrets set "Jwt:SecretKey" "<value>" --project Ecommerce.API`.
 
-2. Start the infrastructure (PostgreSQL, Redis, and the observability stack). This also creates the shared Docker network:
+2. Start the infrastructure (PostgreSQL, Redis, Azurite for file storage, and the observability stack). This also creates the shared Docker network:
 
    ```bash
    docker compose -f infra.compose.yml --env-file .env.dev up -d
@@ -80,7 +82,7 @@ Prerequisites: the .NET 10 SDK and Docker Desktop.
 
    Or open the solution in Visual Studio and run the **Docker Compose** profile, which reads `.env.dev` (set in `docker-compose.dcproj`) and attaches the debugger to `ecommerce-api`.
 
-   Infrastructure is its own compose project (`ecommerce-infra`), so stopping or rebuilding the API leaves PostgreSQL, Redis and the observability stack running. Stop it with `docker compose -f infra.compose.yml down`.
+   Infrastructure is its own compose project (`ecommerce-infra`), so stopping or rebuilding the API leaves PostgreSQL, Redis, Azurite and the observability stack running. Stop it with `docker compose -f infra.compose.yml down`.
 
 4. The API is available at `http://localhost:5000` (direct) and `http://localhost:8080` (through nginx). In Development the API documentation is at `/scalar` (Scalar) and `/swagger` (Swagger UI), both on top of the OpenAPI document at `/openapi/v1.json`, and Grafana runs at `http://localhost:3000`.
 
@@ -141,10 +143,17 @@ The tokens are in `HttpOnly` cookies that page scripts can't read, so this is ho
 | Method | Route                    | Description                                                    |
 | ------ | ------------------------ | -------------------------------------------------------------- |
 | GET    | `/api/v1/products`       | Search products (paged)                                         |
-| GET    | `/api/v1/products/{id}`  | Get a product with its reviews                                  |
+| GET    | `/api/v1/products/{id}`  | Get a product with its specifications, pictures and reviews     |
 | POST   | `/api/v1/products` 🛡️    | Add a product                                                   |
 | PUT    | `/api/v1/products/{id}` 🛡️ | Edit a product                                                |
-| DELETE | `/api/v1/products/{id}` 🛡️ | Delete a product (409 if it has been ordered)                 |
+| DELETE | `/api/v1/products/{id}` 🛡️ | Delete a product and its pictures (409 if it has been ordered) |
+| POST   | `/api/v1/products/{id}/images` 🛡️ | Add a picture (`multipart/form-data`, field `file`); returns `{ id, url }` |
+| DELETE | `/api/v1/products/{id}/images/{imageId}` 🛡️ | Delete a picture (204)                     |
+| GET    | `/api/v1/product-images/{imageId}` | The picture's file                                    |
+
+Both product reads carry `images`, a list of `{ id, url }` in upload order: the first is the main picture, and changing the order means deleting and uploading again. `url` is relative to the API's origin. A picture is a JPEG, PNG or WebP file of at most 5 MB, judged by its first bytes, never by its name or the content type sent. Errors: 400 for another kind of file, 413 when it is too large, 409 for a sixth picture, 503 while file storage is down. Two uploads for one product at the same moment can also collide, and one gets a 409, so upload one after another. A picture never changes under its address, so it is served as cacheable for a year. Pictures are published exactly as uploaded, metadata included, and a phone photo can hold the place it was taken: remove that before uploading.
+
+Staging and production have no file storage set up yet, so a valid upload answers 503 there, and reading a picture answers 404 because there is none.
 
 Search query parameters: `page`, `pageSize`, `categoryId`, `minPrice`, `maxPrice`, `keyword` (case-insensitive name match), `sortColumn` (`Name`, `PriceAmount`, `CreatedOnUtc`), `sortOrder` (`asc`, `desc`) and `market` (`Bangladesh` or `International`, matched exactly).
 
@@ -158,9 +167,15 @@ POST /api/v1/products
   "priceBdt": 120000,
   "priceUsd": 1099.99,
   "quantity": 50,
-  "categoryId": "3fa85f64-5717-4562-b3fc-2c963f66afa6"
+  "categoryId": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+  "specifications": [
+    { "name": "Memory", "value": "16 GB" },
+    { "name": "Screen", "value": "14 inch" }
+  ]
 }
 ```
+
+`specifications` is optional: up to 20 `name` and `value` pairs of text, returned by `GET /api/v1/products/{id}` in the order given (the list doesn't carry them). A name is at most 40 characters without a colon, a value at most 100, spaces at both ends are removed, and a product can't have the same name twice (ignoring case). `PUT` replaces the list, so leaving it out empties it.
 
 A product has a price in Bangladeshi taka (`priceBdt`), in US dollars (`priceUsd`), or both. Adding and editing need both fields in the body, and `null` means no price in that currency. At least one must be set, greater than 0, with at most 2 decimal places.
 
@@ -230,6 +245,6 @@ POST /api/v1/reviews
 
 ### Errors
 
-A failed request returns an RFC 9457 `ProblemDetails` body (`application/problem+json`) with the matching HTTP status: 400 (validation or a request that can't be read, with a list of `{ code, detail }` in `errors`), 401 (not signed in, or invalid credentials), 403 (not allowed, or no `X-CSRF` header), 404 (not found), 409 (conflict, e.g. email already registered, or `Concurrency.Conflict` when another request changed the same data), 429 (rate limited), or 500 (`Server.Failure`). The `code` field holds the error name, such as `Product.NotFound`, and is what clients should match on. The framework answers a wrong `Content-Type` (415) without a `code`, and an unknown route (404) or method (405) without a body. Numbers in a request body must be JSON numbers: `"5"` in place of `5` is a 400.
+A failed request returns an RFC 9457 `ProblemDetails` body (`application/problem+json`) with the matching HTTP status: 400 (validation or a request that can't be read, with a list of `{ code, detail }` in `errors`), 401 (not signed in, or invalid credentials), 403 (not allowed, or no `X-CSRF` header), 404 (not found), 409 (conflict, e.g. email already registered, or `Concurrency.Conflict` when another request changed the same data), 413 (the body or the picture is too large), 429 (rate limited), 503 (file storage is unavailable), or 500 (`Server.Failure`). The `code` field holds the error name, such as `Product.NotFound`, and is what clients should match on. The framework answers a wrong `Content-Type` (415) without a `code`, and an unknown route (404) or method (405) without a body. Numbers in a request body must be JSON numbers: `"5"` in place of `5` is a 400.
 
 The OpenAPI document (`/openapi/v1.json`, Development only) describes every success and error body, so clients can generate their types from it.

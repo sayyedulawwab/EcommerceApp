@@ -14,6 +14,7 @@ Emails/                     EmailService (stub, no-op)
 Health/                     DatabaseHealthCheck, RedisHealthCheck (behind GET /health)
 Migrations/                 EF generated code: never hand-edit
 Repositories/               Dapper query repositories ({Entity}QueryRepository)
+Storage/                    AzureBlobFileStorage, UnavailableFileStorage, StorageStartup, StorageOptions (+ Setup, Validator)
 DependencyInjection.cs      AddInfrastructure(services, configuration)
 ```
 
@@ -95,6 +96,8 @@ Rules:
 - **`Money`** uses `OwnsOne` with `decimal(18, 2)` amount and currency stored as its code via `Currency.FromCode(code).Value`, default `Currency.Bdt`. The resulting columns are `{prop}_amount` and `{prop}_currency`.
 - **`ProductPrices`** uses `OwnsOne` with explicit column names (`price_bdt`, `price_usd`). EF Core logs a warning at startup that the owned type has no required column; that is intended, and code reads `product.Prices` as nullable. `products.price_amount` and `price_currency` are still written (`ProductPrices.PreferredPrice()`), but nothing here reads them for prices: responses and the search use the new columns. The search's price filter and sort use the chosen market's column, from a fixed mapping in `ProductQueryRepository`.
 - Max lengths: names/codes/emails `200`, descriptions `2000`.
+- **`products.specifications`** is one `jsonb` column (`[{"name": "...", "value": "..."}]`, default `'[]'`), mapped with a value converter and a value comparer, not EF Core's JSON mapping. The comparer compares the items, so a change inside the list is saved. It has a GIN index (`jsonb_path_ops`), which serves containment (`@>`) searches only.
+- **`product_images`** cascades with its product, has a unique index on `(product_id, position)` and a check that the position is 1 to 5. Deleting a product reads the storage keys before the rows go.
 - `order_items.product_id`, `orders.coupon_id` and `products.category_id` are `Restrict`, not cascade: deleting a product, coupon or category must not delete order history or products. The delete handlers check first and return 409 (`HasOrders`, `HasProducts`); if a row is added between the check and the save, they catch the `DbUpdateException`, check again and return the same 409. `DeleteProduct` returns `ProductErrors.HasOrders` (409) first.
 - **Cross-aggregate FKs** use `HasOne<OtherAggregate>().WithMany().HasForeignKey(x => x.OtherId)`, with no navigation property. Use a real navigation only where the domain has one (`OrderItem.Product`, `Order.OrderItems`).
 - List each persisted property explicitly (`builder.Property(x => x.CreatedOnUtc);`), even when it needs no extra config, for readability.
@@ -136,7 +139,7 @@ internal sealed class ProductQueryRepository(NpgsqlDataSource dataSource) : IPro
 
 - Create with: `dotnet ef migrations add <Name> --project Ecommerce.Infrastructure --startup-project Ecommerce.API`.
 - `Migrations/**` is marked `generated_code` in `.editorconfig`. **Never hand-edit it.** Change the configuration and generate a new migration.
-- Existing migrations: `Initial`, `UpdateDateTimeFields`, `MakeOrderUpdatedOnUtcNullable`, `AddProductConcurrencyToken`, `AddCouponsAndOrderCancellation` (backfills `order_items.unit_price_*` from the product's price at migration time), `RestrictCategoryDelete`, `AddCategoryUniqueIndexes`, `AddProductNameTrigramIndex` (enables `pg_trgm`, adds `ix_products_name`), `AddUserEmailUniqueIndex`, `AddRefreshTokens`, `NormalizeUserEmailCase` (lowercases existing `users.email`; fails if two rows differ only in case), `AddProductMarketPrices` (adds `products.price_bdt` / `price_usd`, copies `price_amount` into one of them by `price_currency`, makes the old two columns nullable).
+- Existing migrations: `Initial`, `UpdateDateTimeFields`, `MakeOrderUpdatedOnUtcNullable`, `AddProductConcurrencyToken`, `AddCouponsAndOrderCancellation` (backfills `order_items.unit_price_*` from the product's price at migration time), `RestrictCategoryDelete`, `AddCategoryUniqueIndexes`, `AddProductNameTrigramIndex` (enables `pg_trgm`, adds `ix_products_name`), `AddUserEmailUniqueIndex`, `AddRefreshTokens`, `NormalizeUserEmailCase` (lowercases existing `users.email`; fails if two rows differ only in case), `AddProductMarketPrices` (adds `products.price_bdt` / `price_usd`, copies `price_amount` into one of them by `price_currency`, makes the old two columns nullable), `AddProductSpecifications` (adds `products.specifications` and `ix_products_specifications`), `AddProductImages` (adds the `product_images` table).
 - The only acceptable hand edit is adding a data fix-up (`migrationBuilder.Sql(...)`) to a **new** migration you just generated, e.g. resetting values that the old schema forced (see `MakeOrderUpdatedOnUtcNullable`). Never edit a migration that has already been applied anywhere.
 - Before committing, check that the generated `Up`/`Down` contains only the change you intended; anything else means the model drifted.
 - In every other environment migrations are applied by the migration bundle (`deploy/migrations.Dockerfile`, run by `deploy/deploy.sh` before the containers switch), never at startup.
@@ -158,6 +161,19 @@ internal sealed class ProductQueryRepository(NpgsqlDataSource dataSource) : IPro
 | `I{Entity}QueryRepository` → `{Entity}QueryRepository` | Scoped | Registered explicitly, one line each                     |
 | `NpgsqlDataSource`                       | Singleton  | Owns the pool; `OpenConnectionAsync` for Dapper           |
 | `IJwtService`, `IAuthService`                     | Singleton  |                                                          |
+| `IFileStorage`                                    | Singleton  | `AzureBlobFileStorage` or `UnavailableFileStorage`, by `Storage:Provider` |
+| `BlobContainerClient`                             | Singleton  | `Storage:Azure:*`; resolved only when the provider is `Azure` |
+
+---
+
+## File storage
+
+- Handlers take `IFileStorage`. A missing key on read is `FileStorageErrors.NotFound`; storage that can't be reached is `FileStorageErrors.Unavailable` (503). A cancelled call throws, and so does any other refusal (a wrong key, or a missing container on save and read): that is a setup mistake. Deleting succeeds when there is nothing to delete, also when the container is missing.
+- `Storage:Provider` is `Azure` or empty. Empty: the app starts, logs one warning, and every call answers unavailable. An unknown value, or `Azure` without `Storage:Azure:ConnectionString` and `Storage:Azure:Container`, stops the start (`StorageOptionsValidator`).
+- The Azure client tries twice, with a 3 s network timeout. Saving has its own limit of 30 s for the whole call, retry included, because sending a 5 MB file in 3 s would need 1.7 MB/s to the storage.
+- `StorageStartup` creates the container **in Development only**. Elsewhere it is created with the storage account.
+- There is no health check for storage: `/health` stays `Healthy` while it is down.
+- A new provider implements `IFileStorage` and gets a subclass of `FileStorageContractTests` in the integration tests.
 
 ---
 
@@ -205,4 +221,4 @@ Consumers take `IOptions<T>`. Follow this pattern for new settings.
 
 ## Seeding (`DataSeeder`, Development only)
 
-Seeds 10 users (password `test1234`, random `IsAdmin`), 10 categories and 100 products (a BDT price only) with Bogus, always through domain factories (`User.Create`, `Category.Create`, `Product.Create`).
+Seeds 10 users (password `test1234`, random `IsAdmin`), 10 categories and 100 products (a BDT price only, no specifications) with Bogus, always through domain factories (`User.Create`, `Category.Create`, `Product.Create`).

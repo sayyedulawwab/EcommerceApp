@@ -74,7 +74,7 @@ public static class DataSeeder
             ProductPrices prices = ProductPrices.Create(faker.Finance.Amount(1, 1000), null).Value;
             CategoryId categoryId = productCategoryGuids[i % productCategoryGuids.Count];
 
-            Product product = Product.Create(name, description, prices, quantity, categoryId, DateTime.UtcNow).Value;
+            Product product = Product.Create(name, description, prices, [], quantity, categoryId, DateTime.UtcNow).Value;
 
             context.Set<Product>().Add(product);
         }

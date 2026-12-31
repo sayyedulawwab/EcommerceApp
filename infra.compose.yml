@@ -46,7 +46,28 @@ services:
 
     networks:
       - ecommerce-network
-  
+
+  # Azurite, Microsoft's Azure Storage emulator, for file storage in Development. Only the blob service runs.
+  # It accepts the public development account every Azurite has (see appsettings.Development.json).
+  storage-azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:3.38.0
+    container_name: storage-azurite
+    restart: unless-stopped
+    command: ["azurite-blob", "--blobHost", "0.0.0.0", "--location", "/data", "--disableTelemetry"]
+    # This machine only: the account key is public, so nothing else on the network should reach it.
+    ports:
+      - "127.0.0.1:10000:10000"
+    volumes:
+      - azurite-data:/data
+    # The image has no curl or wget, so the probe is Node opening a TCP connection to the blob port.
+    healthcheck:
+      test: ["CMD", "node", "-e", "require('net').connect(10000,'127.0.0.1').on('connect',()=>process.exit(0)).on('error',()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - ecommerce-network
+
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.165.0
     container_name: otel-collector
@@ -133,6 +154,7 @@ services:
 
 volumes:
   postgres-data:
+  azurite-data:
   loki-data:
   prometheus-data:
   tempo-data:

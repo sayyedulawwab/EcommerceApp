@@ -35,6 +35,13 @@ internal sealed class ExceptionHandler(ILogger<ExceptionHandler> logger)
 
             error = ConcurrencyConflict;
         }
+        // The server refused the request while it was being read: the client's fault, not a server failure.
+        else if (exception is BadHttpRequestException badRequest)
+        {
+            logger.LogInformation(exception, "The request could not be read");
+
+            error = badRequest.StatusCode == StatusCodes.Status413PayloadTooLarge ? RequestErrors.TooLarge : RequestErrors.InvalidBody;
+        }
         else
         {
             logger.LogError(exception, "Unhandled exception occurred");
