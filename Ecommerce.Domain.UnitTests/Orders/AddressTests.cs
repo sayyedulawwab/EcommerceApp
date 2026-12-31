@@ -32,6 +32,18 @@ public class AddressTests
         Assert.Equal(Address.Invalid, result.Error);
     }
 
+    // PostgreSQL can't store it, so without this rule the save would fail.
+    [Theory]
+    [InlineData("Ayesha\0", "Flat 3", "1205")]
+    [InlineData("Ayesha", "Flat\0 3", "1205")]
+    [InlineData("Ayesha", "Flat 3", "12\005")]
+    public void Create_Should_ReturnInvalid_WhenAFieldHasANulCharacter(string fullName, string line2, string postalCode)
+    {
+        Result<Address> result = Address.Create(fullName, "0170", "Road", line2, "Dhaka", postalCode, "BD");
+
+        Assert.Equal(Address.Invalid, result.Error);
+    }
+
     [Fact]
     public void ToString_Should_HoldNoPersonalData()
     {

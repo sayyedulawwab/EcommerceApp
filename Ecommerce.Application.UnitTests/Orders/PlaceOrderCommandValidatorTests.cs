@@ -170,6 +170,21 @@ public class PlaceOrderCommandValidatorTests
     }
 
     [Theory]
+    [InlineData("FullName")]
+    [InlineData("Phone")]
+    [InlineData("Line1")]
+    [InlineData("Line2")]
+    [InlineData("City")]
+    [InlineData("PostalCode")]
+    public void Validate_Should_ReturnError_WhenAnAddressFieldHasANulCharacter_WithoutRepeatingIt(string field)
+    {
+        ValidationResult result = Validator.Validate(CreateCommand() with { Address = WithField(field, "typed\0text") });
+
+        ValidationAssert.HasSingleError(result, "Address." + field);
+        Assert.DoesNotContain("typed", result.Errors[0].ErrorMessage, StringComparison.Ordinal);
+    }
+
+    [Theory]
     [InlineData("Bangladesh", "US")]
     [InlineData("International", "BD")]
     [InlineData("Bangladesh", "XX")]

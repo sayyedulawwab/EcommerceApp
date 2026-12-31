@@ -126,7 +126,7 @@ All value objects are **records**. Each lives in its own file in the module fold
 | Validated         | private constructor, `public static Result<T> Create(...)`, `public static readonly Error Invalid` on the type, `MaxLength` const for strings | `ProductName`, `ProductDescription`, `CategoryName`, `CategoryCode`, `FirstName`, `LastName`, `Email` (trimmed and stored lowercase, so the unique index catches case-only duplicates), `Comment`, `Rating` (1–5), `ProductSpecification` (a name and a value, both trimmed; no colon in the name; a product keeps them as a list in the order given) |
 | Smart enum        | private constructor, `static readonly` instances, `All`, a lookup that returns `Result<T>` (`FromCode(code)`, `FromName(name)`) | `Currency` (`Usd`, `Bdt`), `Market` (`Bangladesh` sells in BDT, `International` in USD), `ImageType` (JPEG, PNG, WebP; `Detect` reads a file's first bytes) |
 | Composite         | positional record with behavior                                                               | `Money(decimal Amount, Currency Currency)`  |
-| Several values    | private constructor, `Result<T> Create(...)` that checks them together, errors in `{Entity}Errors` | `ProductPrices` (a BDT and a USD price, at least one set), `Address` (an order's, personal data: its `ToString` shows none of it) |
+| Several values    | private constructor, `Result<T> Create(...)` that checks them together, errors in `{Entity}Errors` | `ProductPrices` (a BDT and a USD price, at least one set), `Address` (an order's, with its one error, `Invalid`, on the type; personal data: its `ToString` shows none of it) |
 
 Validated VO template (from `ProductName`):
 
