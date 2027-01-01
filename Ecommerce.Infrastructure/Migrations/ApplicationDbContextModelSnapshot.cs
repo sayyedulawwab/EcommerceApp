@@ -507,6 +507,21 @@ namespace Ecommerce.Infrastructure.Migrations
                         .HasColumnType("character varying(60)")
                         .HasColumnName("name");
 
+                    b.Property<Guid?>("OpeningImageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("opening_image_id");
+
+                    b.Property<Guid?>("OpeningPhoneImageId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("opening_phone_image_id");
+
+                    b.Property<string>("OpeningTags")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("opening_tags")
+                        .HasDefaultValueSql("'[]'::jsonb");
+
                     b.Property<string>("ReturnsPage")
                         .IsRequired()
                         .HasMaxLength(10000)
@@ -530,6 +545,38 @@ namespace Ecommerce.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("ck_shop_content_one_row", "id = '00000000-0000-0000-0000-000000000001'");
                         });
+                });
+
+            modelBuilder.Entity("Ecommerce.Domain.Shop.ShopImage", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("content_type");
+
+                    b.Property<DateTime>("CreatedOnUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_on_utc");
+
+                    b.Property<long>("SizeInBytes")
+                        .HasColumnType("bigint")
+                        .HasColumnName("size_in_bytes");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("storage_key");
+
+                    b.HasKey("Id")
+                        .HasName("pk_shop_images");
+
+                    b.ToTable("shop_images", (string)null);
                 });
 
             modelBuilder.Entity("Ecommerce.Domain.Users.RefreshToken", b =>

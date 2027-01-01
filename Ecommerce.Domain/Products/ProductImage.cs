@@ -1,4 +1,5 @@
 using Ecommerce.Domain.Abstractions;
+using Ecommerce.Domain.Shared;
 
 namespace Ecommerce.Domain.Products;
 
@@ -8,7 +9,7 @@ public sealed class ProductImage : AggregateRoot<ProductImageId>
 {
     public const int MaxPerProduct = 5;
 
-    public const int MaxSizeInBytes = 5 * 1024 * 1024;
+    public const int MaxSizeInBytes = ImageType.MaxSizeInBytes;
 
     private ProductImage(ProductImageId id, ProductId productId, string storageKey, ImageType contentType, long sizeInBytes, int position, DateTime createdOnUtc) : base(id)
     {

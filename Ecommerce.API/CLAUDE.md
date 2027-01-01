@@ -20,9 +20,9 @@ DependencyInjection.cs      AddPresentation()
 Program.cs                  Host, logging, OpenTelemetry, versioning, pipeline
 ```
 
-Resources: `auth`, `users`, `categories`, `products`, `product-images`, `orders`, `coupons`, `reviews`, `shop`. `product-images` serves the picture files (`ProductImagesController`, in `Controllers/Products/`); pictures are added and deleted under `products/{id}/images`. What admins do with customers' orders is under `admin/orders` (`AdminOrdersController`, in `Controllers/Orders/`), and what they do to the shop itself under `admin/shop` (`AdminShopController`, in `Controllers/Shop/`).
+Resources: `auth`, `users`, `categories`, `products`, `product-images`, `orders`, `coupons`, `reviews`, `shop`. `product-images` serves the picture files (`ProductImagesController`, in `Controllers/Products/`); pictures are added and deleted under `products/{id}/images`. What admins do with customers' orders is under `admin/orders` (`AdminOrdersController`, in `Controllers/Orders/`), and what they do to the shop itself under `admin/shop` (`AdminShopController`, in `Controllers/Shop/`). The shop's own pictures are served under `shop/content/images`.
 
-**Uploads** are read as `IFormFile`, not streamed. An upload action sets `[RequestSizeLimit]` to the file's limit plus room for the multipart envelope, and `[ReadFormBeforeBinding]`: model binding would report a body over the limit as a 400. A file over 64 KB is buffered in `/tmp`, which on the server is 64 MB, so about 12 uploads of 5 MB fit at once. A success that isn't JSON declares `typeof(Stream)` with its content types.
+**Uploads** are read as `IFormFile`, not streamed. A picture upload sets `[RequestSizeLimit(ImageResultExtensions.UploadBodyLimit)]` (the file's limit plus room for the multipart envelope), and a picture is served with `this.ImageFile(file)`, which adds the caching and `nosniff` headers. An upload action also sets `[ReadFormBeforeBinding]`: model binding would report a body over the limit as a 400. A file over 64 KB is buffered in `/tmp`, which on the server is 64 MB, so about 12 uploads of 5 MB fit at once. A success that isn't JSON declares `typeof(Stream)` with its content types.
 
 ---
 

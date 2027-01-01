@@ -1,4 +1,5 @@
 using Ecommerce.Domain.Abstractions;
+using Ecommerce.Domain.Products;
 using Ecommerce.Domain.Shop;
 
 namespace Ecommerce.Domain.UnitTests.Shop;
@@ -45,6 +46,27 @@ public class ShopContentTests
         Assert.Equal("Name", content.Name.Value);
         Assert.Equal("About", content.AboutPage.Value);
         Assert.Null(content.UpdatedOnUtc);
+    }
+
+    [Fact]
+    public void Update_Should_SetAndThenRemoveTheOpeningPicture()
+    {
+        ShopContent content = CreateContent();
+        var imageId = ShopImageId.New();
+        var phoneImageId = ShopImageId.New();
+        PriceTag tag = new(ProductId.New(), 10, 20, 30, 40);
+
+        Update(content, content.Version, OpeningPicture.Create(imageId, phoneImageId, [tag]).Value);
+
+        Assert.Equal(imageId, content.OpeningImageId);
+        Assert.Equal(phoneImageId, content.OpeningPhoneImageId);
+        Assert.Equal(tag, Assert.Single(content.OpeningTags));
+
+        Update(content, content.Version);
+
+        Assert.Null(content.OpeningImageId);
+        Assert.Null(content.OpeningPhoneImageId);
+        Assert.Empty(content.OpeningTags);
     }
 
     [Theory]
@@ -99,7 +121,7 @@ public class ShopContentTests
             CreatedOnUtc);
     }
 
-    private static Result Update(ShopContent content, uint expectedVersion)
+    private static Result Update(ShopContent content, uint expectedVersion, OpeningPicture? openingPicture = null)
     {
         return ShopContent.Update(
             content,
@@ -109,6 +131,7 @@ public class ShopContentTests
             ShopPage.Create("New about").Value,
             ShopPage.Create("New delivery").Value,
             ShopPage.Create("New returns").Value,
+            openingPicture,
             expectedVersion,
             UpdatedOnUtc);
     }

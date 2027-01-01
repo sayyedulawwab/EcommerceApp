@@ -24,6 +24,7 @@ public interface IApplicationDbContext
     DbSet<User> Users { get; }
     DbSet<RefreshToken> RefreshTokens { get; }
     DbSet<ShopContent> ShopContent { get; }
+    DbSet<ShopImage> ShopImages { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }

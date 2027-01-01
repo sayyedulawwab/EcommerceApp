@@ -24,6 +24,7 @@ Helpers/
   {Entity}Data.cs                 Static builders with defaults: CategoryData, UserData, ProductData, CouponData, OrderData
   ImageData.cs, ProductImageSetup.cs   Picture files and uploads; a product to add them to, its rows and stored files
   PlacedOrder.cs, AdminOrderData.cs    An order placed through the API (CreateAsync resets the database first); an admin's steps on it
+  ShopImageSetup.cs               Uploads of the shop's own pictures, their rows and files
 {Module}/
   {Action}Tests.cs                One class per endpoint/action, e.g. Products/AddProductTests.cs, Orders/PlaceOrderTests.cs
 Migrations/

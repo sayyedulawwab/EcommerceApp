@@ -28,6 +28,7 @@ public sealed class ApplicationDbContext(DbContextOptions options, IDomainEvents
     public DbSet<User> Users => Set<User>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<ShopContent> ShopContent => Set<ShopContent>();
+    public DbSet<ShopImage> ShopImages => Set<ShopImage>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

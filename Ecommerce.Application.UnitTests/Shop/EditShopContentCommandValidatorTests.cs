@@ -7,7 +7,7 @@ public class EditShopContentCommandValidatorTests
 {
     private static readonly EditShopContentCommandValidator Validator = new();
 
-    private static readonly EditShopContentCommand Valid = new("Name", "Headline", "Footer", "# About\n\nText", "Delivery", "Returns", 1);
+    private static readonly EditShopContentCommand Valid = new("Name", "Headline", "Footer", "# About\n\nText", "Delivery", "Returns", 1, null);
 
     [Fact]
     public void Validate_Should_Succeed_WhenEveryTextIsAtItsLimit()

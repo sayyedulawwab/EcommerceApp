@@ -26,7 +26,7 @@ Before you deploy a tag's code anywhere, upgrade the packages that the error nam
 - **Orders:** ask what a cart costs in a market, place a cash-on-delivery order with an address for the signed-in user (with an optional coupon), cancel it until it is packed, and list the user's own orders; admins pack, ship, deliver and cancel orders
 - **Payments:** delivering a cash order records the cash as a payment, returned with the order
 - **Shop settings:** each market's currency, delivery fee and payment methods, readable by anyone
-- **Shop content:** the shop's name, headline, footer and three Markdown pages, readable by anyone and edited by admins
+- **Shop content:** the shop's name, headline, footer, three Markdown pages and an opening picture with price tags on products, readable by anyone and edited by admins
 - **Reviews:** rate (1–5) and comment on a product
 - **Users:** register, log in and read the signed-in user's profile (bcrypt-hashed passwords, 15-minute JWT access tokens and rotating refresh tokens in HttpOnly cookies, a CSRF header check, per-IP sliding-window rate limits on `/auth`, emails stored lowercase)
 
@@ -35,7 +35,7 @@ Before you deploy a tag's code anywhere, upgrade the packages that the error nam
 - **.NET 10**, ASP.NET Core controllers, API versioning (`/api/v1/...`)
 - **PostgreSQL** with **EF Core** (write side and migrations) and **Dapper** (read-side queries)
 - **Redis** for caching
-- **Azure Blob Storage** for files (Azurite locally), behind `IFileStorage`, for product pictures
+- **Azure Blob Storage** for files (Azurite locally), behind `IFileStorage`, for product pictures and the shop's opening picture
 - **FluentValidation**, **Scrutor** (handler registration and decorators)
 - **Microsoft.Extensions.Logging** and **OpenTelemetry**, exported through an OTLP collector to Loki, Tempo and Prometheus, and viewed in Grafana
 - **xUnit**, **Testcontainers**, **Respawn**, **ArchUnitNET**
@@ -89,7 +89,7 @@ Prerequisites: the .NET 10 SDK and Docker Desktop.
 
 4. The API is available at `http://localhost:5000` (direct) and `http://localhost:8080` (through nginx). In Development the API documentation is at `/scalar` (Scalar) and `/swagger` (Swagger UI), both on top of the OpenAPI document at `/openapi/v1.json`, and Grafana runs at `http://localhost:3000`.
 
-> In Development, the API applies migrations on start, adds users and coupons when the `users` table is empty, and fills an empty `products` table with the [sample catalog](Ecommerce.Infrastructure/Data/SampleCatalog/SOURCES.md): 48 products in 12 categories with pictures. A restart keeps your data. Outside Development the catalog is seeded only when `SampleData:SeedCatalog` is `true`, and no users are added. Its names, prices and details are sample data; the pictures' authors and licences are in that file. To start from a clean database, remove the Postgres volume (`docker compose -f infra.compose.yml --env-file .env.dev down -v`). Seeded users have the password `test1234`. `admin@ecommerce.test` is an admin and `customer@ecommerce.test` is a customer.
+> In Development, the API applies migrations on start, adds users and coupons when the `users` table is empty, and fills an empty `products` table with the [sample catalog](Ecommerce.Infrastructure/Data/SampleCatalog/SOURCES.md): 48 products in 12 categories with pictures, and the home page's opening picture. A restart keeps your data. Outside Development the catalog is seeded only when `SampleData:SeedCatalog` is `true`, and no users are added. Its names, prices and details are sample data; the pictures' authors and licences are in that file. To start from a clean database, remove the Postgres volume (`docker compose -f infra.compose.yml --env-file .env.dev down -v`). Seeded users have the password `test1234`. `admin@ecommerce.test` is an admin and `customer@ecommerce.test` is a customer.
 
 ## Deploying
 
@@ -157,7 +157,7 @@ The tokens are in `HttpOnly` cookies that page scripts can't read, so this is ho
 
 Both product reads carry `images`, a list of `{ id, url }` in upload order: the first is the main picture, and changing the order means deleting and uploading again. `url` is relative to the API's origin. A picture is a JPEG, PNG or WebP file of at most 5 MB, judged by its first bytes, never by its name or the content type sent. Errors: 400 for another kind of file, 413 when it is too large, 409 for a sixth picture, 503 while file storage is down. Two uploads for one product at the same moment can also collide, and one gets a 409, so upload one after another. A picture never changes under its address, so it is served as cacheable for a year. Pictures are published exactly as uploaded, metadata included, and a phone photo can hold the place it was taken: remove that before uploading.
 
-Staging and production have no file storage set up yet, so a valid upload answers 503 there, and reading a picture answers 404 because there is none.
+Staging and production have no file storage set up yet, so a valid upload (of a product's or the shop's picture) answers 503 there, and reading a picture answers 404 because there is none.
 
 Search query parameters: `page`, `pageSize`, `categoryId`, `minPrice`, `maxPrice`, `keyword` (case-insensitive name match), `sortColumn` (`Name`, `PriceAmount`, `CreatedOnUtc`), `sortOrder` (`asc`, `desc`) and `market` (`Bangladesh` or `International`, matched exactly).
 
@@ -194,10 +194,24 @@ A product has a price in Bangladeshi taka (`priceBdt`), in US dollars (`priceUsd
 | Method | Route                   | Description                                        |
 | ------ | ----------------------- | -------------------------------------------------- |
 | GET    | `/api/v1/shop/settings` | Currency, delivery fee and payment methods per market |
-| GET    | `/api/v1/shop/content` | The shop's name, headline, footer text and its about, delivery and returns pages |
+| GET    | `/api/v1/shop/content` | The shop's name, headline, footer text, its about, delivery and returns pages, and the opening picture |
 | PUT    | `/api/v1/admin/shop/content` 🛡️ | Change them |
+| POST   | `/api/v1/admin/shop/content/images` 🛡️ | Upload a picture for the content (`multipart/form-data`, field `file`); returns `{ id, url }` |
+| GET    | `/api/v1/shop/content/images/{imageId}` | The picture's file |
 
-`PUT` replaces all six texts and needs the `version` that `GET` returned with them. When the content was saved since, the answer is 409 `Content.Changed` and nothing is saved. The pages are Markdown, stored as typed: the API makes no HTML of them, so a client that renders them must not let HTML in them run. The name is at most 60 characters, the headline 120, the footer text 300 and each page 10,000; only the name and the headline are required. A new database starts with sample texts.
+`PUT` replaces all six texts and the opening picture, and needs the `version` that `GET` returned with them. When the content was saved since, the answer is 409 `Content.Changed` and nothing is saved. The pages are Markdown, stored as typed: the API makes no HTML of them, so a client that renders them must not let HTML in them run. The name is at most 60 characters, the headline 120, the footer text 300 and each page 10,000; only the name and the headline are required. A new database starts with sample texts and no opening picture; seeding the sample catalog adds one.
+
+The opening picture is the large picture of the home page, with price tags that lead to products. `PUT` takes it as `openingPicture`, which must be sent and is `null` for none:
+
+```json
+"openingPicture": {
+  "imageId": "…",
+  "phoneImageId": "…",
+  "tags": [ { "productId": "…", "x": 89, "y": 19, "phoneX": 77, "phoneY": 41 } ]
+}
+```
+
+Upload each picture first; the same file rules and errors as for product pictures apply. `phoneImageId` is a second picture for narrow screens and may be `null`. Positions are percentages (0 to 100) of the picture's width and height, and `phoneX` and `phoneY` are required exactly when there is a phone picture. At most 5 tags, one per product. An unknown picture or product is a 400 that names the field. `GET` answers with `openingPicture` as `null` or `{ image: { id, url }, phoneImage, tags }`, where each tag also carries the product's `name`, `priceBdt` and `priceUsd` as they are now (`null` for a market without a price). The tag of a deleted product is left out, so send only the tags `GET` returned. A picture that a save stops using is deleted; one uploaded and never saved stays.
 
 Settings:
 

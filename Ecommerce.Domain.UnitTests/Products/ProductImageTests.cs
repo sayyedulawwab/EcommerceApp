@@ -1,5 +1,6 @@
 using Ecommerce.Domain.Abstractions;
 using Ecommerce.Domain.Products;
+using Ecommerce.Domain.Shared;
 
 namespace Ecommerce.Domain.UnitTests.Products;
 

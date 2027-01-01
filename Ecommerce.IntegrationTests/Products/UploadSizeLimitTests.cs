@@ -49,6 +49,25 @@ public sealed class UploadSizeLimitTests
         Assert.Empty(await ProductImageSetup.FilesAsync(_factory, product));
     }
 
+    [Fact]
+    public async Task AddShopImage_ShouldReturnContentTooLarge_WhenTheBodyIsOverTheLimit()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        await using WebApplicationFactory<Program> factory = await StartKestrelAsync();
+
+        using HttpClient adminClient = CreateClient(factory, Roles.Admin);
+
+        // Act
+        HttpResponseMessage response = await ShopImageSetup.PostAsync(adminClient, ImageData.Png(6 * 1024 * 1024));
+
+        // Assert
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, response.StatusCode);
+        Assert.Equal("Request.TooLarge", await CodeAsync(response));
+        Assert.Equal(0, await ShopImageSetup.CountAsync(_factory));
+    }
+
     [Theory]
     [InlineData(null, HttpStatusCode.Unauthorized)]
     [InlineData("", HttpStatusCode.Forbidden)]

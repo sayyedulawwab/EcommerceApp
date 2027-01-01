@@ -4,6 +4,7 @@ using Ecommerce.Application.Abstractions.Storage;
 using Ecommerce.Application.Exceptions;
 using Ecommerce.Domain.Abstractions;
 using Ecommerce.Domain.Products;
+using Ecommerce.Domain.Shared;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Hybrid;
 using Microsoft.Extensions.Logging;
@@ -48,27 +49,11 @@ internal sealed class AddProductImageCommandHandler(
 
         ProductImage newImage = created.Value;
 
-        // The file first, then the row: a row never points at a file that was not stored. A storage call that fails or
-        // throws may still have stored the file, so it is deleted.
-        bool stored = false;
+        Result file = await ImageFiles.StoreAsync(fileStorage, logger, newImage.StorageKey, request.File, newImage.ContentType, cancellationToken);
 
-        try
+        if (file.IsFailure)
         {
-            Result file = await fileStorage.SaveAsync(newImage.StorageKey, request.File, newImage.ContentType.ContentType, cancellationToken);
-
-            if (file.IsFailure)
-            {
-                return Result.Failure<Guid>(file.Error);
-            }
-
-            stored = true;
-        }
-        finally
-        {
-            if (!stored)
-            {
-                await DeleteFileAsync(newImage);
-            }
+            return Result.Failure<Guid>(file.Error);
         }
 
         Result row = await SaveRowAsync(newImage);
@@ -83,73 +68,44 @@ internal sealed class AddProductImageCommandHandler(
         return newImage.Id.Value;
     }
 
-    // Saves the row of a stored file, and deletes the file when there is certainly no row.
-    // Takes no cancellation token, nor does the cache clear after it: with the file stored, a client that leaves must
-    // not make a committed row lose its file or leave the cached list without the picture.
+    // Saves the row of a stored file. Takes no cancellation token, nor does the cache clear after it: with the file
+    // stored, a client that leaves must not make a committed row lose its file or leave the cached list without the picture.
     private async Task<Result> SaveRowAsync(ProductImage newImage)
     {
         try
         {
-            dbContext.ProductImages.Add(newImage);
-            await dbContext.SaveChangesAsync(CancellationToken.None);
+            ImageFiles.RowFailure? failure = await ImageFiles.TrySaveRowAsync(
+                fileStorage,
+                logger,
+                newImage.StorageKey,
+                async () =>
+                {
+                    dbContext.ProductImages.Add(newImage);
+                    await dbContext.SaveChangesAsync(CancellationToken.None);
+                },
+                () => dbContext.ProductImages.AsNoTracking().AnyAsync(image => image.Id == newImage.Id, CancellationToken.None));
+
+            if (failure is not null)
+            {
+                // The product was deleted after the check above.
+                if (failure.RowIsMissing && !await dbContext.Products.AnyAsync(product => product.Id == newImage.ProductId, CancellationToken.None))
+                {
+                    return Result.Failure(ProductErrors.NotFound);
+                }
+
+                failure.Cause.Throw();
+            }
 
             return Result.Success();
         }
         catch (UniqueConstraintException)
         {
             // Another upload took the position first. If that filled the last place, say so.
-            await DeleteFileAsync(newImage);
+            await ImageFiles.DeleteAsync(fileStorage, logger, newImage.StorageKey);
 
             int count = await dbContext.ProductImages.CountAsync(image => image.ProductId == newImage.ProductId, CancellationToken.None);
 
             return Result.Failure(count >= ProductImage.MaxPerProduct ? ProductImageErrors.LimitReached : ProductImageErrors.PositionTaken);
         }
-        catch (Exception exception)
-        {
-            // PostgreSQL may have committed the row although its answer was lost.
-            bool? rowExists = await RowExistsAsync(newImage);
-
-            if (rowExists == true)
-            {
-                logger.LogWarning(exception, "Saving the picture {StorageKey} failed, but its row was saved", newImage.StorageKey);
-
-                return Result.Success();
-            }
-
-            if (rowExists == false)
-            {
-                await DeleteFileAsync(newImage);
-
-                // The product was deleted after the check above.
-                if (!await dbContext.Products.AnyAsync(product => product.Id == newImage.ProductId, CancellationToken.None))
-                {
-                    return Result.Failure(ProductErrors.NotFound);
-                }
-            }
-
-            throw;
-        }
-    }
-
-    // Null when the database can't say. The file then stays: a row may point at it.
-    private async Task<bool?> RowExistsAsync(ProductImage newImage)
-    {
-        try
-        {
-            return await dbContext.ProductImages.AsNoTracking().AnyAsync(image => image.Id == newImage.Id, CancellationToken.None);
-        }
-#pragma warning disable CA1031 // Whatever went wrong, the save's own exception is the one to report.
-        catch (Exception exception)
-#pragma warning restore CA1031
-        {
-            logger.LogWarning(exception, "Could not check whether a picture was saved. Its file {StorageKey} stays in storage", newImage.StorageKey);
-
-            return null;
-        }
-    }
-
-    private Task DeleteFileAsync(ProductImage newImage)
-    {
-        return ProductImageFiles.DeleteAsync(fileStorage, logger, newImage.StorageKey);
     }
 }

@@ -1,12 +1,15 @@
 using System.Net;
 using Ecommerce.Domain.Abstractions;
 
-namespace Ecommerce.Domain.Products;
+namespace Ecommerce.Domain.Shared;
 
 // The kinds of picture the shop accepts. A file's kind comes from its first bytes only: its name and the
 // content type a client sends can say anything.
 public record ImageType
 {
+    // The most a picture's file can be, whatever it is a picture of.
+    public const int MaxSizeInBytes = 5 * 1024 * 1024;
+
     public static readonly Error Unsupported = new("ImageType.Unsupported", "The file must be a JPEG, PNG or WebP image", HttpStatusCode.BadRequest);
 
     public static readonly ImageType Jpeg = new("image/jpeg");

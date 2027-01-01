@@ -33,7 +33,7 @@ internal sealed class DeleteProductImageCommandHandler(
 
         // The row is gone, so what follows runs even if the client stops waiting.
         await ProductCache.ClearAsync(cache, logger, CancellationToken.None);
-        await ProductImageFiles.DeleteAsync(fileStorage, logger, image.StorageKey);
+        await ImageFiles.DeleteAsync(fileStorage, logger, image.StorageKey);
 
         return Result.Success();
     }

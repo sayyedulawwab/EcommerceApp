@@ -24,6 +24,11 @@ public sealed class ShopContent : AggregateRoot<ShopContentId>
     public ShopPage DeliveryPage { get; private set; }
     public ShopPage ReturnsPage { get; private set; }
 
+    // The opening picture: all three are empty when there is none. OpeningPicture holds their rules.
+    public ShopImageId? OpeningImageId { get; private set; }
+    public ShopImageId? OpeningPhoneImageId { get; private set; }
+    public IReadOnlyList<PriceTag> OpeningTags { get; private set; } = [];
+
     // Set by the database, and different after every save.
     public uint Version { get; private set; }
 
@@ -35,10 +40,12 @@ public sealed class ShopContent : AggregateRoot<ShopContentId>
         return new ShopContent(ShopContentId.Only, name, headline, footerText, aboutPage, deliveryPage, returnsPage, version: 0, createdOnUtc);
     }
 
+    public bool IsChangedSince(uint expectedVersion) => Version != expectedVersion;
+
     // expectedVersion is the version the caller saw. When the content was saved since, nothing changes.
-    public static Result Update(ShopContent content, ShopName name, ShopHeadline headline, ShopFooterText footerText, ShopPage aboutPage, ShopPage deliveryPage, ShopPage returnsPage, uint expectedVersion, DateTime updatedOnUtc)
+    public static Result Update(ShopContent content, ShopName name, ShopHeadline headline, ShopFooterText footerText, ShopPage aboutPage, ShopPage deliveryPage, ShopPage returnsPage, OpeningPicture? openingPicture, uint expectedVersion, DateTime updatedOnUtc)
     {
-        if (content.Version != expectedVersion)
+        if (content.IsChangedSince(expectedVersion))
         {
             return Result.Failure(ShopContentErrors.Changed);
         }
@@ -49,6 +56,9 @@ public sealed class ShopContent : AggregateRoot<ShopContentId>
         content.AboutPage = aboutPage;
         content.DeliveryPage = deliveryPage;
         content.ReturnsPage = returnsPage;
+        content.OpeningImageId = openingPicture?.ImageId;
+        content.OpeningPhoneImageId = openingPicture?.PhoneImageId;
+        content.OpeningTags = openingPicture?.Tags ?? [];
         content.UpdatedOnUtc = updatedOnUtc;
 
         return Result.Success();

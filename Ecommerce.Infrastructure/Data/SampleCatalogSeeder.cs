@@ -3,6 +3,8 @@ using Ecommerce.Application.Products;
 using Ecommerce.Domain.Abstractions;
 using Ecommerce.Domain.Categories;
 using Ecommerce.Domain.Products;
+using Ecommerce.Domain.Shared;
+using Ecommerce.Domain.Shop;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Caching.Hybrid;
@@ -86,7 +88,7 @@ internal sealed class SampleCatalogSeeder(
         dbContext.Categories.AddRange(catalog.NewCategories);
         dbContext.Products.AddRange(catalog.Products.Select(sample => sample.Product));
 
-        await AddPicturesAsync(dbContext, catalog.Products, cancellationToken);
+        await AddPicturesAsync(dbContext, catalog, now, cancellationToken);
 
         await dbContext.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -98,20 +100,23 @@ internal sealed class SampleCatalogSeeder(
     }
 
     // Stops at the first picture the storage doesn't take: the products are still seeded, the rest without one.
+    // The opening picture comes after the products' pictures, and only when all of them were taken.
     private async Task AddPicturesAsync(
         ApplicationDbContext dbContext,
-        IReadOnlyList<SampleProduct> samples,
+        SampleCatalog catalog,
+        DateTime now,
         CancellationToken cancellationToken)
     {
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         limit.CancelAfter(PictureTimeLimit);
 
+        IReadOnlyList<SampleProduct> samples = catalog.Products;
+
         for (int saved = 0; saved < samples.Count; saved++)
         {
             SampleProduct sample = samples[saved];
-            await using FileStream file = File.OpenRead(sample.PicturePath);
 
-            if (!await TrySaveAsync(sample.Picture, file, limit.Token, cancellationToken))
+            if (!await TrySaveAsync(sample.Picture.StorageKey, sample.PicturePath, sample.Picture.ContentType, limit.Token, cancellationToken))
             {
                 logger.LogWarning(
                     "File storage is unavailable or too slow: {Saved} of {Total} sample products got their picture",
@@ -123,13 +128,71 @@ internal sealed class SampleCatalogSeeder(
 
             dbContext.ProductImages.Add(sample.Picture);
         }
+
+        if (catalog.OpeningPicture is not null)
+        {
+            await AddOpeningPictureAsync(dbContext, catalog.OpeningPicture, now, limit.Token, cancellationToken);
+        }
     }
 
-    private async Task<bool> TrySaveAsync(ProductImage image, Stream file, CancellationToken limit, CancellationToken cancellationToken)
+    // A picture the shop already has stays. The content keeps its texts.
+    private async Task AddOpeningPictureAsync(
+        ApplicationDbContext dbContext,
+        SampleOpeningPicture sample,
+        DateTime now,
+        CancellationToken limit,
+        CancellationToken cancellationToken)
     {
+        ShopContent content = await dbContext.ShopContent.SingleAsync(cancellationToken);
+
+        if (content.OpeningImageId is not null)
+        {
+            return;
+        }
+
+        bool saved = await TrySaveAsync(sample.Image.StorageKey, sample.PicturePath, sample.Image.ContentType, limit, cancellationToken)
+            && (sample.PhoneImage is null
+                || await TrySaveAsync(sample.PhoneImage.StorageKey, sample.PhonePicturePath!, sample.PhoneImage.ContentType, limit, cancellationToken));
+
+        if (!saved)
+        {
+            logger.LogWarning("File storage is unavailable or too slow: the shop got no opening picture");
+
+            return;
+        }
+
+        dbContext.ShopImages.Add(sample.Image);
+
+        if (sample.PhoneImage is not null)
+        {
+            dbContext.ShopImages.Add(sample.PhoneImage);
+        }
+
+        Result updated = ShopContent.Update(
+            content,
+            content.Name,
+            content.Headline,
+            content.FooterText,
+            content.AboutPage,
+            content.DeliveryPage,
+            content.ReturnsPage,
+            sample.Picture,
+            content.Version,
+            now);
+
+        if (updated.IsFailure)
+        {
+            throw new InvalidOperationException(updated.Error.Description);
+        }
+    }
+
+    private async Task<bool> TrySaveAsync(string storageKey, string path, ImageType type, CancellationToken limit, CancellationToken cancellationToken)
+    {
+        await using FileStream file = File.OpenRead(path);
+
         try
         {
-            Result result = await fileStorage.SaveAsync(image.StorageKey, file, image.ContentType.ContentType, limit);
+            Result result = await fileStorage.SaveAsync(storageKey, file, type.ContentType, limit);
 
             return result.IsSuccess;
         }

@@ -16,6 +16,9 @@ public class EditShopContentCommandValidator : AbstractValidator<EditShopContent
         RuleFor(c => c.AboutPage).NotNull().MaximumLength(ShopPage.MaxLength).Must(HaveNoNul).WithMessage(NulMessage);
         RuleFor(c => c.DeliveryPage).NotNull().MaximumLength(ShopPage.MaxLength).Must(HaveNoNul).WithMessage(NulMessage);
         RuleFor(c => c.ReturnsPage).NotNull().MaximumLength(ShopPage.MaxLength).Must(HaveNoNul).WithMessage(NulMessage);
+
+        // Skipped when there is no picture.
+        RuleFor(c => c.OpeningPicture!).SetValidator(new OpeningPictureItemValidator());
     }
 
     // PostgreSQL can't store it in text.

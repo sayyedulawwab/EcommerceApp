@@ -1,7 +1,10 @@
 using Asp.Versioning;
 using Ecommerce.API.Extensions;
+using Ecommerce.API.Infrastructure;
 using Ecommerce.Application.Abstractions.Messaging;
+using Ecommerce.Application.Abstractions.Storage;
 using Ecommerce.Application.Shop.GetShopContent;
+using Ecommerce.Application.Shop.GetShopImage;
 using Ecommerce.Application.Shop.GetShopSettings;
 using Ecommerce.Domain.Abstractions;
 using Microsoft.AspNetCore.Authorization;
@@ -47,5 +50,26 @@ public class ShopController() : ControllerBase
         }
 
         return Ok(result.Value);
+    }
+
+    [AllowAnonymous]
+    [MapToApiVersion(1)]
+    [HttpGet("content/images/{imageId}")]
+    [ProducesResponseType(typeof(Stream), StatusCodes.Status200OK, "image/jpeg", "image/png", "image/webp")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status503ServiceUnavailable, "application/problem+json")]
+    public async Task<IActionResult> GetShopImage(Guid imageId, IQueryHandler<GetShopImageQuery, StoredFile> handler, CancellationToken cancellationToken)
+    {
+        var query = new GetShopImageQuery(imageId);
+
+        Result<StoredFile> result = await handler.HandleAsync(query, cancellationToken);
+
+        if (result.IsFailure)
+        {
+            return result.Error.ToActionResult();
+        }
+
+        return this.ImageFile(result.Value);
     }
 }
