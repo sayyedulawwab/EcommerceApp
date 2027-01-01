@@ -20,9 +20,9 @@ DependencyInjection.cs      AddPresentation()
 Program.cs                  Host, logging, OpenTelemetry, versioning, pipeline
 ```
 
-Resources: `auth`, `users`, `categories`, `products`, `product-images`, `orders`, `coupons`, `reviews`, `shop`. `product-images` serves the picture files (`ProductImagesController`, in `Controllers/Products/`); pictures are added and deleted under `products/{id}/images`. What admins do with customers' orders is under `admin/orders` (`AdminOrdersController`, in `Controllers/Orders/`).
+Resources: `auth`, `users`, `categories`, `products`, `product-images`, `orders`, `coupons`, `reviews`, `shop`. `product-images` serves the picture files (`ProductImagesController`, in `Controllers/Products/`); pictures are added and deleted under `products/{id}/images`. What admins do with customers' orders is under `admin/orders` (`AdminOrdersController`, in `Controllers/Orders/`), and what they do to the shop itself under `admin/shop` (`AdminShopController`, in `Controllers/Shop/`). The shop's own pictures are served under `shop/content/images`.
 
-**Uploads** are read as `IFormFile`, not streamed. An upload action sets `[RequestSizeLimit]` to the file's limit plus room for the multipart envelope, and `[ReadFormBeforeBinding]`: model binding would report a body over the limit as a 400. A file over 64 KB is buffered in `/tmp`, which on the server is 64 MB, so about 12 uploads of 5 MB fit at once. A success that isn't JSON declares `typeof(Stream)` with its content types.
+**Uploads** are read as `IFormFile`, not streamed. A picture upload sets `[RequestSizeLimit(ImageResultExtensions.UploadBodyLimit)]` (the file's limit plus room for the multipart envelope), and a picture is served with `this.ImageFile(file)`, which adds the caching and `nosniff` headers. An upload action also sets `[ReadFormBeforeBinding]`: model binding would report a body over the limit as a 400. A file over 64 KB is buffered in `/tmp`, which on the server is 64 MB, so about 12 uploads of 5 MB fit at once. A success that isn't JSON declares `typeof(Stream)` with its content types.
 
 ---
 
@@ -62,7 +62,7 @@ Rules:
 
 - **REST resource routes** use `[Route("api/v{v:apiVersion}/{resource-plural}")]` at class level. The verbs are `[HttpPost]` create, `[HttpGet]` list/search, `[HttpGet("{id}")]`, `[HttpPut("{id}")]`, `[HttpDelete("{id}")]`. Non-CRUD actions get a named sub-route (`[HttpPost("register")]`, `[HttpPost("login")]`).
 - `public class {Resource}Controller() : ControllerBase`, with an empty primary constructor. There is **no shared base controller**.
-- Attributes: `[ApiController]` always. `[Authorize]` at class level for protected resources, `[AllowAnonymous]` on public reads (category/product GETs, shop settings, the order quote, which answers 401 itself when an anonymous request sends a coupon). `AuthController` is anonymous. Writes to products, categories and coupons, and everything under `admin/`, are `[Authorize(Roles = Roles.Admin)]` (`Application/Abstractions/Auth/Roles.cs`); login adds the role claim when `User.IsAdmin` is true. A signed-in customer gets 403.
+- Attributes: `[ApiController]` always. `[Authorize]` at class level for protected resources, `[AllowAnonymous]` on public reads (category/product GETs, shop settings and content, the order quote, which answers 401 itself when an anonymous request sends a coupon). `AuthController` is anonymous. Writes to products, categories and coupons, and everything under `admin/`, are `[Authorize(Roles = Roles.Admin)]` (`Application/Abstractions/Auth/Roles.cs`); login adds the role claim when `User.IsAdmin` is true. A signed-in customer gets 403.
 - **`[MapToApiVersion(1)]` on every action.**
 - **Inject the handler as an action parameter** (`ICommandHandler<TCommand, TResponse>` / `IQueryHandler<TQuery, TResponse>`); `[ApiController]` infers `[FromServices]`. Parameter order is route values, request body/query, handler, then `CancellationToken cancellationToken` last.
 - Action names are `{Verb}{Entity}` (`AddProduct`, `GetProduct`, `SearchProduct`, `EditProduct`, `DeleteProduct`, `PlaceOrder`, `GiveReview`).

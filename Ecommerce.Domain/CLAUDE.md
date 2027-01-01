@@ -7,12 +7,12 @@ Pure domain model with **no project or package dependencies** (BCL only, e.g. `S
 ```
 Abstractions/   Entity<TId>, AggregateRoot<TId>, IHasDomainEvents, IDomainEvent, IDomainEventHandler<T>,
                 Result, Result<T>, Error, ValidationError
-Shared/         Money, Currency, Market (cross-aggregate value objects)
+Shared/         Money, Currency, Market (cross-aggregate value objects), ImageType (the picture formats and their size limit)
 {Module}/       {Entity}.cs, {Entity}Id.cs, one file per value object, {Entity}Errors.cs,
                 Events/{Entity}CreatedDomainEvent.cs
 ```
 
-Modules: `Categories`, `Coupons`, `Products`, `Orders`, `Payments`, `Reviews`, `Users`.
+Modules: `Categories`, `Coupons`, `Products`, `Orders`, `Payments`, `Reviews`, `Shop`, `Users`.
 
 ---
 
@@ -76,6 +76,7 @@ Rules:
 - **Reference other aggregates by ID** (`Product.CategoryId`, `Review.ProductId`, `Review.UserId`, `Order.UserId`, `Payment.OrderId`). The one exception is `OrderItem.Product`, a navigation used for order responses. The price is copied into `OrderItem.UnitPrice` when the line is created, so a later price change doesn't change past orders. It is the price in the order's market (`ProductPrices.PriceIn(market)`).
 - Factories may take a related aggregate when they need data from it (`Review.Create(Product product, ...)` stores `product.Id`).
 - `ProductImage` is an aggregate of its own, not a child of `Product`, so adding one doesn't write the product's row. `ProductImage.Create` takes the product's other pictures and enforces the limit and the order. It raises no event.
+- `ShopImage` is a picture of the shop itself, apart from products' pictures. `ShopContent` refers to it by ID. The opening picture (`OpeningPicture`: a wide picture, an optional phone one and at most 5 `PriceTag`s) is checked as one value and stored on `ShopContent`. A tag holds a product's ID and a position, never a name or a price, and its product may since have been deleted.
 
 ### Aggregates with children
 
@@ -127,7 +128,7 @@ All value objects are **records**. Each lives in its own file in the module fold
 | Kind              | Shape                                                                                         | Examples                                    |
 | ----------------- | --------------------------------------------------------------------------------------------- | ------------------------------------------- |
 | Validated         | private constructor, `public static Result<T> Create(...)`, `public static readonly Error Invalid` on the type, `MaxLength` const for strings | `ProductName`, `ProductDescription`, `CategoryName`, `CategoryCode`, `FirstName`, `LastName`, `Email` (trimmed and stored lowercase, so the unique index catches case-only duplicates), `Comment`, `Rating` (1–5), `ProductSpecification` (a name and a value, both trimmed; no colon in the name; a product keeps them as a list in the order given) |
-| Smart enum        | private constructor, `static readonly` instances, `All`, a lookup that returns `Result<T>` (`FromCode(code)`, `FromName(name)`) | `Currency` (`Usd`, `Bdt`), `Market` (`Bangladesh` sells in BDT, `International` in USD), `ImageType` (JPEG, PNG, WebP; `Detect` reads a file's first bytes) |
+| Smart enum        | private constructor, `static readonly` instances, `All`, a lookup that returns `Result<T>` (`FromCode(code)`, `FromName(name)`) | `Currency` (`Usd`, `Bdt`), `Market` (`Bangladesh` sells in BDT, `International` in USD), `ImageType` (in `Shared/`; JPEG, PNG, WebP; `Detect` reads a file's first bytes; `MaxSizeInBytes` is the limit of every picture) |
 | Composite         | positional record with behavior                                                               | `Money(decimal Amount, Currency Currency)`  |
 | Several values    | private constructor, `Result<T> Create(...)` that checks them together, errors in `{Entity}Errors` | `ProductPrices` (a BDT and a USD price, at least one set), `Address` (an order's, with its one error, `Invalid`, on the type; personal data: its `ToString` shows none of it) |
 

@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using Azure.Storage.Blobs;
 using Ecommerce.Application.Abstractions.Storage;
+using Ecommerce.Application.Shop.GetShopContent;
 using Ecommerce.Domain.Categories;
 using Ecommerce.Domain.Products;
 using Ecommerce.Infrastructure;
@@ -55,6 +56,80 @@ public sealed class SampleCatalogSeedingTests
         using HttpResponseMessage picture = await client.GetAsync(image.Url, TestContext.Current.CancellationToken);
         Assert.Equal(HttpStatusCode.OK, picture.StatusCode);
         Assert.Equal("image/webp", picture.Content.Headers.ContentType?.MediaType);
+    }
+
+    [Fact]
+    public async Task Startup_ShouldGiveTheShopItsOpeningPicture_WhenItSeedsTheCatalog()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        // Act
+        await using WebApplicationFactory<Program> factory = CreateSeedingFactory();
+        using HttpClient client = factory.CreateClient();
+
+        // Assert
+        ShopContentResponse? content = await client.GetFromJsonAsync<ShopContentResponse>("/api/v1/shop/content", TestContext.Current.CancellationToken);
+        Assert.NotNull(content?.OpeningPicture?.PhoneImage);
+        Assert.Equal(["Ash accent chair", "Natural edge side table", "Two-tone planter"], content.OpeningPicture.Tags.Select(tag => tag.Name));
+        Assert.Equal("Bondor", content.Name);
+
+        foreach (Uri url in new[] { content.OpeningPicture.Image.Url, content.OpeningPicture.PhoneImage.Url })
+        {
+            using HttpResponseMessage picture = await client.GetAsync(url, TestContext.Current.CancellationToken);
+            Assert.Equal(HttpStatusCode.OK, picture.StatusCode);
+        }
+    }
+
+    [Theory]
+    [InlineData(49)]
+    [InlineData(50)]
+    public async Task Startup_ShouldSeedWithoutAnOpeningPicture_WhenStorageDoesNotTakeIt(int failingSave)
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+        var storage = new HookedFileStorage(_factory.Services.GetRequiredService<IFileStorage>());
+        int saves = 0;
+        storage.AfterSave = () =>
+        {
+            if (++saves == failingSave)
+            {
+                storage.SaveResult = Ecommerce.Domain.Abstractions.Result.Failure(FileStorageErrors.Unavailable);
+            }
+
+            return Task.CompletedTask;
+        };
+
+        // Act
+        await using WebApplicationFactory<Program> factory = CreateSeedingFactory(builder =>
+            builder.ConfigureTestServices(services => services.AddSingleton<IFileStorage>(storage)));
+        factory.CreateClient().Dispose();
+
+        // Assert
+        Assert.Equal(new Counts(Categories: 12, Products: 48, Pictures: 48, Users: 0), await CountAsync());
+        Assert.Equal(0, await ShopImageSetup.CountAsync(_factory));
+    }
+
+    [Fact]
+    public async Task Startup_ShouldKeepTheShopsOwnOpeningPicture()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        using HttpClient adminClient = _factory.CreateAdminClient();
+        ShopImageSetup.Uploaded own = await ShopImageSetup.UploadAsync(adminClient);
+        await _factory.ExecuteScopeAsync(sp => sp.GetRequiredService<ApplicationDbContext>().Database
+            .ExecuteSqlAsync($"UPDATE shop_content SET opening_image_id = {own.Id}"));
+
+        // Act
+        await using WebApplicationFactory<Program> factory = CreateSeedingFactory();
+        using HttpClient client = factory.CreateClient();
+
+        // Assert
+        ShopContentResponse? content = await client.GetFromJsonAsync<ShopContentResponse>("/api/v1/shop/content", TestContext.Current.CancellationToken);
+        Assert.Equal(own.Id, content?.OpeningPicture?.Image.Id);
+        Assert.Empty(content!.OpeningPicture!.Tags);
+        Assert.Equal(1, await ShopImageSetup.CountAsync(_factory));
     }
 
     [Fact]

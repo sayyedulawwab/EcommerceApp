@@ -57,7 +57,7 @@ internal sealed class DeleteProductCommandHandler(
         await ProductCache.ClearAsync(cache, logger, CancellationToken.None);
 
         // All at once: while storage is down, the request waits for one delete's time limit, not five.
-        await Task.WhenAll(imageKeys.Select(key => ProductImageFiles.DeleteAsync(fileStorage, logger, key)));
+        await Task.WhenAll(imageKeys.Select(key => ImageFiles.DeleteAsync(fileStorage, logger, key)));
 
         return product.Id.Value;
     }

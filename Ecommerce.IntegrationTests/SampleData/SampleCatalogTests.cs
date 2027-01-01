@@ -1,5 +1,6 @@
 using Ecommerce.Domain.Categories;
 using Ecommerce.Domain.Products;
+using Ecommerce.Domain.Shared;
 using Ecommerce.Infrastructure.Data;
 
 namespace Ecommerce.IntegrationTests.SampleData;
@@ -46,12 +47,42 @@ public sealed class SampleCatalogTests
         string[] sources = File.ReadAllLines(Path.Combine(SampleCatalog.Folder, "SOURCES.md"));
 
         // Act
-        List<string> used = [.. catalog.Products.Select(sample => Path.GetFileName(sample.PicturePath)).Order(StringComparer.Ordinal)];
+        SampleOpeningPicture opening = catalog.OpeningPicture!;
+        string[] paths = [.. catalog.Products.Select(sample => sample.PicturePath), opening.PicturePath, opening.PhonePicturePath!];
+        List<string> used = [.. paths.Select(path => Path.GetFileName(path)).Order(StringComparer.Ordinal)];
         List<string> shipped = [.. Directory.GetFiles(SampleCatalog.Folder, "*.webp").Select(Path.GetFileName).OfType<string>().Order(StringComparer.Ordinal)];
 
         // Assert
         Assert.Equal(shipped, used);
         Assert.All(used, picture => Assert.Single(sources, line => line.StartsWith($"| `{picture}` |", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void Load_ShouldGiveTheOpeningPictureItsTagsOnProductsOfTheCatalog()
+    {
+        // Act
+        var catalog = SampleCatalog.Load(SampleCatalog.Folder, [], DateTime.UtcNow);
+
+        // Assert
+        Assert.NotNull(catalog.OpeningPicture);
+        Assert.NotNull(catalog.OpeningPicture.PhoneImage);
+        Assert.Equal(3, catalog.OpeningPicture.Picture.Tags.Count);
+        Assert.All(catalog.OpeningPicture.Picture.Tags, tag => Assert.Single(catalog.Products, sample => sample.Product.Id == tag.ProductId));
+    }
+
+    [Fact]
+    public void Load_ShouldThrow_WhenTheOpeningPictureTagsAProductTheCatalogDoesNotHave()
+    {
+        // Arrange
+        string folder = WriteCatalog(
+            """{ "categories": [], "openingPicture": { "picture": "lamp.webp", "tags": [ { "product": "Vase", "x": 1, "y": 1 } ] } }""");
+        File.WriteAllBytes(Path.Combine(folder, "lamp.webp"), "RIFF0000WEBP"u8.ToArray());
+
+        // Act
+        InvalidDataException exception = Assert.Throws<InvalidDataException>(() => SampleCatalog.Load(folder, [], DateTime.UtcNow));
+
+        // Assert
+        Assert.Contains("Vase", exception.Message, StringComparison.Ordinal);
     }
 
     [Fact]

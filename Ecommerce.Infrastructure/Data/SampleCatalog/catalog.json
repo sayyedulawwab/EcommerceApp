@@ -1,4 +1,13 @@
 {
+  "openingPicture": {
+    "picture": "opening-picture.webp",
+    "phonePicture": "opening-picture-phone.webp",
+    "tags": [
+      { "product": "Ash accent chair", "x": 89, "y": 19, "phoneX": 77, "phoneY": 41 },
+      { "product": "Natural edge side table", "x": 58, "y": 89, "phoneX": 40, "phoneY": 85 },
+      { "product": "Two-tone planter", "x": 42, "y": 68, "phoneX": 28, "phoneY": 66 }
+    ]
+  },
   "categories": [
     {
       "name": "Electronics",

@@ -25,21 +25,6 @@ internal sealed class GetProductImageQueryHandler(
             return Result.Failure<StoredFile>(ProductImageErrors.NotFound);
         }
 
-        Result<StoredFile> file = await fileStorage.OpenReadAsync(image.StorageKey, cancellationToken);
-
-        if (file.IsFailure)
-        {
-            if (file.Error != FileStorageErrors.NotFound)
-            {
-                return file;
-            }
-
-            logger.LogWarning("The file {StorageKey} of a picture is missing from storage", image.StorageKey);
-
-            return Result.Failure<StoredFile>(ProductImageErrors.NotFound);
-        }
-
-        // The type read from the file's bytes at upload, not whatever storage holds.
-        return file.Value with { ContentType = image.ContentType.ContentType };
+        return await ImageFiles.OpenAsync(fileStorage, logger, image.StorageKey, image.ContentType, ProductImageErrors.NotFound, cancellationToken);
     }
 }

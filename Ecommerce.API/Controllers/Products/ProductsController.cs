@@ -24,9 +24,6 @@ namespace Ecommerce.API.Controllers.Products;
 [Authorize]
 public class ProductsController() : ControllerBase
 {
-    // Room for the multipart boundaries and part headers around the file.
-    private const int MultipartOverhead = 64 * 1024;
-
     [MapToApiVersion(1)]
     [Authorize(Roles = Roles.Admin)]
     [HttpPost]
@@ -157,8 +154,7 @@ public class ProductsController() : ControllerBase
     [MapToApiVersion(1)]
     [Authorize(Roles = Roles.Admin)]
     [HttpPost("{id}/images")]
-    // Refused before the body is stored. A file between its own limit and this one gets ProductImage.TooLarge.
-    [RequestSizeLimit(ProductImage.MaxSizeInBytes + MultipartOverhead)]
+    [RequestSizeLimit(ImageResultExtensions.UploadBodyLimit)]
     [ReadFormBeforeBinding]
     [ProducesResponseType(typeof(ProductImageResponse), StatusCodes.Status201Created, "application/json")]
     [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]

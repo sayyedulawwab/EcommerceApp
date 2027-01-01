@@ -11,12 +11,13 @@ Abstractions/
   Data/        IApplicationDbContext (DbSets + SaveChangesAsync)
   Emails/      IEmailService
   Messaging/   ICommand, ICommand<T>, IQuery<T>, ICommandHandler<...>, IQueryHandler<...>
-  Storage/     IFileStorage (save, open for reading, delete), StoredFile, FileStorageErrors
+  Storage/     IFileStorage (save, open for reading, delete), StoredFile, FileStorageErrors,
+               ImageFiles (what every kind of picture does with its file: store, save the row, open, delete),
+               ImageValidationRules (an uploaded picture)
 Exceptions/    ConcurrencyException
 {Module}/
   {Entity}Response.cs            shared response at module root
   ProductSpecificationItem.cs    input shared by add and edit, with its validator and list rules (Products)
-  ProductImageFiles.cs           deletes picture files and logs the ones it can't (Products)
   OrderResponseData.cs           loads and maps OrderResponse for every order read (Orders)
   OrderStatusRules.cs            the status filter rule of the two order lists (Orders)
   {Verb}{Entity}/                one folder per operation
@@ -24,7 +25,7 @@ Exceptions/    ConcurrencyException
     {...}Handler.cs
     {...}Validator.cs            commands only
     {Feature}Response.cs         feature-specific response, if any
-Shop/          ShopOptions (+ Validator), MarketPaymentMethods (which methods a market offers), GetShopSettings
+Shop/          ShopOptions (+ Validator), MarketPaymentMethods (which methods a market offers), GetShopSettings, GetShopContent, EditShopContent, AddShopImage, GetShopImage
 DependencyInjection.cs           AddApplication()
 ```
 
@@ -64,7 +65,7 @@ Controllers inject the closed handler interface directly (`ICommandHandler<AddPr
 
 ## Commands & queries
 
-**Positional records**, one per file, carrying **primitives only** (`Guid`, `string`, `decimal`, `int`, nullable for optional filters). Never use domain types. The exception is an upload: `AddProductImageCommand` carries the file as a `Stream`.
+**Positional records**, one per file, carrying **primitives only** (`Guid`, `string`, `decimal`, `int`, nullable for optional filters). Never use domain types. The exception is an upload: `AddProductImageCommand` and `AddShopImageCommand` carry the file as a `Stream`.
 
 ```csharp
 public record AddProductCommand(string Name, string Description, decimal? PriceBdt, decimal? PriceUsd, int Quantity, Guid CategoryId, List<ProductSpecificationItem>? Specifications = null) : ICommand<Guid>;

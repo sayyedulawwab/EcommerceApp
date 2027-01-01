@@ -2,13 +2,14 @@
 
 This folder is sample data for an example shop. The names, descriptions, specifications, prices and stock in `catalog.json` are made up or partly made up: they describe no real offer.
 
-**Changes to the pictures.** All were resized and saved as WebP. The main logos were painted out of these ten; small marks remain on some pictures: `keyboard`, `knife`, `socket-set`, `torque-wrench`, `yoga-set`, `suitcase-blue`, `suitcase-purple`, `dutch-oven`, `foam-roller`, `tent`.
+**Changes to the pictures.** All product pictures were resized and saved as WebP. The main logos were painted out of these ten; small marks remain on some pictures: `keyboard`, `knife`, `socket-set`, `torque-wrench`, `yoga-set`, `suitcase-blue`, `suitcase-purple`, `dutch-oven`, `foam-roller`, `tent`.
 
 ## Licences
 
 - **Spree Commerce**: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Demo images from [spree/spree](https://github.com/spree/spree), folder `docs/images/demo-images` (licence: `docs/LICENSE.md`).
 - **Amazon Berkeley Objects**: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). From the [dataset](https://amazon-berkeley-objects.s3.amazonaws.com/index.html). Credit for the data, including the images: Amazon.com. Credit for building the dataset: Matthieu Guillaumin, Thomas Dideriksen, Kenan Deng, Himanshu Arora, Arnab Dhua, Xi (Brian) Zhang and Tomas Yago-Vicente (Amazon.com); Jasmine Collins, Shubham Goel and Jitendra Malik (UC Berkeley).
 - **.NET eShop**: MIT. From [dotnet/eShop](https://github.com/dotnet/eShop), folder `src/Catalog.API/Pics`, where the number is the file name. Its README says they are AI-generated. Licence text below.
+- **Poly Haven**: [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The opening picture of the home page, wide and phone, was rendered for this shop from [Poly Haven 3D models](https://polyhaven.com/models). Its price tags lead to sample products of the same kind as the things shown, not to those very things.
 
 ## Pictures
 
@@ -62,6 +63,8 @@ This folder is sample data for an example shop. The names, descriptions, specifi
 | `dinner-set.webp` | Amazon Berkeley Objects | item `B07QGDW913` | CC BY 4.0 |
 | `planter.webp` | Amazon Berkeley Objects | item `B07QGG6BJY` | CC BY 4.0 |
 | `clock.webp` | Amazon Berkeley Objects | item `B082DSN8VF` | CC BY 4.0 |
+| `opening-picture.webp` | Poly Haven | render of 3D models | CC0 1.0 |
+| `opening-picture-phone.webp` | Poly Haven | render of 3D models | CC0 1.0 |
 
 ## MIT licence (dotnet/eShop)
 

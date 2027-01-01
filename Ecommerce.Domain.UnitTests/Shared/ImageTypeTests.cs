@@ -1,8 +1,8 @@
 using System.Text;
 using Ecommerce.Domain.Abstractions;
-using Ecommerce.Domain.Products;
+using Ecommerce.Domain.Shared;
 
-namespace Ecommerce.Domain.UnitTests.Products;
+namespace Ecommerce.Domain.UnitTests.Shared;
 
 public class ImageTypeTests
 {
