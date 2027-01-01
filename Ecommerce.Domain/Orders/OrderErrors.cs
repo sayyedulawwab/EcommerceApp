@@ -50,9 +50,25 @@ public static class OrderErrors
         "The total has changed. Check the new total and place the order again",
         HttpStatusCode.Conflict);
 
-    // A paid or delivered order needs a refund, so it can't be cancelled here.
+    // A paid or delivered order would need a refund, and there are none. Once an order is packed, only an admin can
+    // cancel it.
     public static readonly Error CannotCancel = new(
         "Order.CannotCancel",
-        "Only an order that is placed and not paid yet can be cancelled",
+        "An order can't be cancelled once it is paid or delivered, and a customer can't cancel it once it is packed",
+        HttpStatusCode.Conflict);
+
+    public static readonly Error InvalidStatusChange = new(
+        "Order.InvalidStatusChange",
+        "An order moves one step at a time: placed, packed, shipped, delivered",
+        HttpStatusCode.Conflict);
+
+    public static readonly Error NotPaid = new(
+        "Order.NotPaid",
+        "An online order can be packed only after it is paid",
+        HttpStatusCode.Conflict);
+
+    public static readonly Error NoAddress = new(
+        "Order.NoAddress",
+        "This order has no address, so it can't be packed. It can only be cancelled",
         HttpStatusCode.Conflict);
 }

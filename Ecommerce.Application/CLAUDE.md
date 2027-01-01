@@ -17,6 +17,8 @@ Exceptions/    ConcurrencyException
   {Entity}Response.cs            shared response at module root
   ProductSpecificationItem.cs    input shared by add and edit, with its validator and list rules (Products)
   ProductImageFiles.cs           deletes picture files and logs the ones it can't (Products)
+  OrderResponseData.cs           loads and maps OrderResponse for every order read (Orders)
+  OrderStatusRules.cs            the status filter rule of the two order lists (Orders)
   {Verb}{Entity}/                one folder per operation
     {Verb}{Entity}Command.cs | {Name}Query.cs
     {...}Handler.cs
@@ -80,7 +82,7 @@ public record OrderStockItem(Guid ProductId, int Quantity);
 public record PlaceOrderCommand(Guid UserId, string Market, List<OrderStockItem> Items, ...) : ICommand<PlacedOrderResponse>;
 ```
 
-- **Write commands return `Guid`**: the affected entity's id (create, edit and delete alike). The exceptions are `DeleteProductImageCommand`, an `ICommand` with no value (204), and `PlaceOrderCommand`, whose `PlacedOrderResponse` also says whether the order had been placed before.
+- **Write commands return `Guid`**: the affected entity's id (create, edit and delete alike). The exceptions are `DeleteProductImageCommand` and the steps of an order (cancel, pack, ship, deliver), each an `ICommand` with no value (204), and `PlaceOrderCommand`, whose `PlacedOrderResponse` also says whether the order had been placed before.
 - List queries return `IReadOnlyList<{Entity}Response>`. Single-item queries return `{Entity}Response`, or `{Entity}DetailResponse` when one item has more fields than the list (`ProductDetailResponse` adds `specifications`). Paged queries return `PagedList<{Entity}Response>`.
 - The acting user is a command field (`Guid UserId`) supplied by the controller from JWT claims.
 - Login is a command (`LoginUserCommand : ICommand<AuthTokensResponse>`) because it stores a refresh token (and may rehash the password). Queries stay read-only.
@@ -171,6 +173,7 @@ public class AddProductCommandValidator : AbstractValidator<AddProductCommand>
 - Validators check **shape** (required, ranges, lengths). Rules that need the database (existence, uniqueness) go in the handler and return a domain error.
 - **Every command has a validator, and a query that takes user input gets one too** (`SearchProductQueryValidator`: sort column whitelist, page size at most 100).
 - **Every command has a validator.** String fields get `.MaximumLength(...)` matching their column (names/codes/emails 200, descriptions 2000), prices get `.GreaterThan(0)` and `.PrecisionScale(...)` matching `decimal(18, 2)`, and stock quantities get `.GreaterThanOrEqualTo(0)`. The value objects check the same rules again, so the validator is for early, per-field feedback, not the only guard.
+- New free text also refuses the NUL character (see `OrderAddressValidator`): PostgreSQL can't store it in text, so the save would fail with a 500. Older fields don't have this check yet.
 - Collections: `RuleFor(c => c.Items).NotEmpty();` plus `RuleForEach(c => c.Items).NotNull().ChildRules(item => { item.RuleFor(i => i.Quantity).GreaterThan(0); });` (see `PlaceOrderCommandValidator`). `NotNull()` is needed: the JSON reader accepts `null` as a list item, and `ChildRules` skips it.
 - A list that two commands take has its rules in one place: the specifications use `ValidSpecifications()` (the whole list) and `ProductSpecificationItemValidator` (each item) from `Products/`.
 - **An error carries the name the client sent.** When a command's property is named differently from the request's (`ExpiresOnUtc` and `ExpiresOn`), end the rule with `.OverridePropertyName("ExpiresOn")`. A request that can't be bound already uses the request's name, so a client sees one name per field.
@@ -209,7 +212,7 @@ internal sealed class GetCategoryByIdQueryHandler(IApplicationDbContext dbContex
 }
 ```
 
-- Use `AsNoTracking()` on reads that don't change anything, and `Include` for the children the response needs (`SearchOrdersQueryHandler`).
+- Use `AsNoTracking()` on reads that don't change anything, and `Include` for the children the response needs (`OrderResponseData`).
 - Load many entities by ID in one query (`Where(p => ids.Contains(p.Id))`), never one query per item in a loop (`PlaceOrderCommandHandler`).
 
 ### Responses
@@ -230,7 +233,7 @@ public sealed class ProductResponse
 - `public sealed class` with `{ get; init; }` properties. The one exception is the tiny `sealed record AccessTokenResponse(string AccessToken)`.
 - **Flatten value objects to primitives**: IDs as `Guid` (`x.Id.Value`), wrapped strings via `.Value`, `Money` as `{Prop}Amount` + `{Prop}Currency` (`UnitPrice.Currency.Code`), `ProductPrices` as `PriceBdt` + `PriceUsd` (both `null` when the product has no price), enums via `.ToString()`.
 - Child collections are nested response lists initialized to `[]`.
-- **Map inline in the handler** with object initializers and LINQ `Select`. Never return domain entities, and don't add mapper classes or AutoMapper.
+- **Map inline in the handler** with object initializers and LINQ `Select`. Never return domain entities, and don't add mapper classes or AutoMapper. When several queries return the same response, its loading and mapping move together to a static class at the module root (`OrderResponseData`).
 
 ### Query repositories (hand-written SQL with Dapper)
 
@@ -260,7 +263,7 @@ Rules:
 
 - Handlers inject **`HybridCache`** (from `Microsoft.Extensions.Caching.Abstractions`) directly. It is already an abstraction with a replaceable implementation, like `ILogger<T>`, so there is no wrapper port. Infrastructure registers the implementation (see its guide).
 - **Cached queries** build the key inline in the `GetOrCreateAsync` call from the normalized values the query uses (`$"products:v3:{market}:{page}:{pageSize}:{sortColumn}:{sortOrder}:{categoryId}:{minPrice}:{maxPrice}"`, invariant culture; raise the version whenever the cached shape changes, because two releases share Redis during a deploy), never from raw request text, so two requests for the same page share an entry and random input can't flood the cache. Free text is the unbounded part of a key: `SearchProduct` skips the cache when a keyword or a specification filter (`spec`) is present. `GetProductFilters` is cached per category and market (`products:filters:v1:...`), under the product tag. They call `cache.GetOrCreateAsync(key, factory, tags: [ProductCache.Tag], cancellationToken: ...)`; the factory runs the query on a miss. Cached types must round-trip through `System.Text.Json` (public `init`/`set` properties).
-- **Writes that affect cached data** call `await ProductCache.ClearAsync(cache, logger, cancellationToken);` **after** `SaveChangesAsync` (Add/Edit/Delete product, add and delete a picture, PlaceOrder, CancelOrder). Infrastructure's `SampleCatalogSeeder` calls it too, after its commit, so the class is public. It calls `RemoveByTagAsync` and, if that throws, logs a warning instead of failing: the data is already saved, so the request succeeds and stale entries expire on their own. Give a new module its own tag constant.
+- **Writes that affect cached data** call `await ProductCache.ClearAsync(cache, logger, cancellationToken);` **after** `SaveChangesAsync` (Add/Edit/Delete product, add and delete a picture, PlaceOrder, CancelOrder, CancelOrderAsAdmin). Infrastructure's `SampleCatalogSeeder` calls it too, after its commit, so the class is public. It calls `RemoveByTagAsync` and, if that throws, logs a warning instead of failing: the data is already saved, so the request succeeds and stale entries expire on their own. Give a new module its own tag constant.
 - `HybridCache` has no cross-instance invalidation for the in-memory layer (see the root guide's Known Quirks).
 
 ---

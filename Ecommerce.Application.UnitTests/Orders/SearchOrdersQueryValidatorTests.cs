@@ -42,10 +42,12 @@ public class SearchOrdersQueryValidatorTests
         ValidationAssert.HasSingleError(result, nameof(SearchOrdersQuery.UserId));
     }
 
-    [Fact]
-    public void Validate_Should_ReturnError_WhenPageIsZero()
+    [Theory]
+    [InlineData(0)]
+    [InlineData(SearchOrdersQueryValidator.MaxPage + 1)]
+    public void Validate_Should_ReturnError_WhenPageIsOutOfRange(int page)
     {
-        ValidationResult result = Validator.Validate(ValidQuery with { Page = 0 });
+        ValidationResult result = Validator.Validate(ValidQuery with { Page = page });
 
         ValidationAssert.HasSingleError(result, nameof(SearchOrdersQuery.Page));
     }
@@ -61,8 +63,22 @@ public class SearchOrdersQueryValidatorTests
     }
 
     [Theory]
-    [InlineData("Shipped")]
+    [InlineData("Packed")]
+    [InlineData("shipped")]
+    public void Validate_Should_ReturnNoErrors_WhenStatusIsADeliveryStep(string status)
+    {
+        ValidationResult result = Validator.Validate(ValidQuery with { Status = status });
+
+        Assert.True(result.IsValid);
+    }
+
+    [Theory]
+    [InlineData("Paid")]
+    [InlineData("StockConfirmed")]
+    [InlineData("2")]
+    [InlineData("6")]
     [InlineData("99")]
+    [InlineData("Placed,Packed")]
     public void Validate_Should_ReturnError_WhenStatusIsNotAnOrderStatus(string status)
     {
         ValidationResult result = Validator.Validate(ValidQuery with { Status = status });

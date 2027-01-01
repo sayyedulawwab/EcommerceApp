@@ -59,7 +59,8 @@ Each module uses the same name in every layer (plural folders in Domain, Applica
 | ------------ | --------------------- | -------------------------------------------------------- |
 | `Categories` | `Category`            | Add, Edit, Delete, GetCategories, GetCategoryById        |
 | `Products`   | `Product`, `ProductImage` | Add, Edit, Delete, GetProductById (with specifications, pictures and reviews), SearchProduct (Dapper, paged, cached except keyword and specification searches, trigram-indexed keyword), GetProductFilters (a category's specification values with counts; Dapper, cached), AddProductImage, DeleteProductImage, GetProductImage |
-| `Orders`     | `Order` → `OrderItem` | PlaceOrder (optional coupon), GetOrderQuote (what a cart costs in a market; anonymous without a coupon; changes nothing), CancelOrder, SearchOrders (the user's own; paged, sorted, filtered) |
+| `Orders`     | `Order` → `OrderItem` | PlaceOrder (optional coupon), GetOrderQuote (what a cart costs in a market; anonymous without a coupon; changes nothing), CancelOrder, SearchOrders (the user's own; paged, sorted, filtered), GetOrderById (the user's own, or any for an admin); for admins (`AdminOrdersController`) SearchOrdersAsAdmin (all customers'; paged, newest first, filtered), PackOrder, ShipOrder, DeliverOrder, CancelOrderAsAdmin |
+| `Payments`   | `Payment`             | No operation of its own yet: DeliverOrder records a cash order's payment through `OrderDeliveryService`, and the order reads return each order's payments |
 | `Coupons`    | `Coupon`              | Add, Edit, Delete, GetCoupons (admins only)               |
 | `Reviews`    | `Review`              | AddReview                                                |
 | `Users`      | `User`, `RefreshToken` | Register (command), Login (command → access + refresh token), Refresh, Logout (exposed via `AuthController`), GetCurrentUser (`UsersController`) |
@@ -86,7 +87,7 @@ Each module uses the same name in every layer (plural folders in Domain, Applica
 | DB tables / columns   | snake_case plural tables, snake_case columns (automatic)                                  | `order_items.created_on_utc`              |
 | Timestamps            | `CreatedOnUtc` (`DateTime`), `UpdatedOnUtc` (`DateTime?`)                                  |                                           |
 
-Each Command/Query record, Handler and Validator gets **its own file** in the feature folder. A response shared by several features lives at the module root (`Application/Categories/CategoryResponse.cs`). A response used by one feature lives in that feature folder (`Application/Orders/GetAllOrders/OrderResponse.cs`).
+Each Command/Query record, Handler and Validator gets **its own file** in the feature folder. A response shared by several features lives at the module root (`Application/Categories/CategoryResponse.cs`). A response used by one feature lives in that feature folder (`Application/Orders/PlaceOrder/PlacedOrderResponse.cs`).
 
 ## Code Style (enforced at build: warnings are errors)
 
@@ -149,7 +150,7 @@ These exist in the codebase today. Leave them alone unless asked:
 - Passwords are bcrypt hashes. A row with an older hash (PBKDF2 or SHA-256, from a dev database made before bcrypt) can no longer log in; recreate the dev data. There is no password-change endpoint; when one is added it must revoke all of the user's refresh tokens.
 - Emails are compared exactly as typed, so `Jane@x.com` and `jane@x.com` are two accounts (the unique index is case-sensitive).
 - Login reports a missing user and a wrong password with the same `UserErrors.InvalidCredentials` (401), so it doesn't reveal which emails are registered. Keep it that way.
-- `OrderResponse.ShippedOnUtc/DeliveredOnUtc` and `OrderItemResponse.UpdatedOnUtc` exist but are never populated.
+- `OrderItemResponse.UpdatedOnUtc` exists but is never populated.
 - `HybridCache` has no backplane. `RemoveByTagAsync` clears the calling instance's in-memory copy and marks the tag in Redis, but other running instances keep serving their own in-memory copy until it expires (`LocalCacheExpiration`, 1 minute). With several instances, a product change can show as stale for up to that long on the others.
 - Domain event handlers are auto-registered by the Scrutor scan in `Ecommerce.Application/DependencyInjection.cs`.
 - A coupon's usage limit is shared by all customers ("the first 100 orders"). There's no per-customer limit.

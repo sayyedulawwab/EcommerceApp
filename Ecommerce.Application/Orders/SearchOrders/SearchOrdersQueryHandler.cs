@@ -15,7 +15,6 @@ internal sealed class SearchOrdersQueryHandler(IApplicationDbContext dbContext)
     {
         // Customers see only their own orders.
         IQueryable<Order> query = dbContext.Orders
-            .AsNoTracking()
             .Where(order => order.UserId == new UserId(request.UserId));
 
         if (request.Status is not null)
@@ -45,51 +44,13 @@ internal sealed class SearchOrdersQueryHandler(IApplicationDbContext dbContext)
             ? query.OrderBy(sortKey)
             : query.OrderByDescending(sortKey);
 
-        List<Order> orders = await sorted
+        IQueryable<Order> page = sorted
             .ThenBy(order => order.Id)
             .Skip((request.Page - 1) * request.PageSize)
-            .Take(request.PageSize)
-            .Include(order => order.OrderItems)
-            .ThenInclude(orderItem => orderItem.Product)
-            .ToListAsync(cancellationToken);
+            .Take(request.PageSize);
 
-        IEnumerable<OrderResponse> items = orders.Select(order => new OrderResponse
-        {
-            Id = order.Id.Value,
-            UserId = order.UserId.Value,
-            OrderItems = order.OrderItems.Select(oi => new OrderItemResponse
-            {
-                OrderId = oi.OrderId.Value,
-                ProductId = oi.ProductId.Value,
-                Name = oi.Product.Name.Value,
-                Description = oi.Product.Description.Value,
-                PriceAmount = oi.UnitPrice.Amount,
-                PriceCurrency = oi.UnitPrice.Currency.Code,
-                CategoryId = oi.Product.CategoryId.Value,
-                Quantity = oi.Quantity,
-                CreatedOnUtc = oi.CreatedOnUtc
-            }).ToList(),
-            TotalPriceAmount = order.TotalPrice.Amount,
-            TotalPriceCurrency = order.TotalPrice.Currency.Code,
-            DiscountAmount = order.Discount.Amount,
-            Market = order.PlacedIn.Name,
-            PaymentMethod = order.PaymentMethod.ToString(),
-            DeliveryFee = order.DeliveryFee,
-            Address = order.ShippingAddress is not { } address ? null : new OrderAddressResponse
-            {
-                FullName = address.FullName,
-                Phone = address.Phone,
-                Line1 = address.Line1,
-                Line2 = address.Line2,
-                City = address.City,
-                PostalCode = address.PostalCode,
-                Country = address.Country
-            },
-            Status = order.Status.ToString(),
-            CreatedOnUtc = order.CreatedOnUtc,
-            CancelledOnUtc = order.CancelledOnUtc
-        });
+        List<OrderResponse> items = await OrderResponseData.LoadAsync(dbContext, page, cancellationToken);
 
-        return PagedList<OrderResponse>.Create(items.ToList(), request.Page, request.PageSize, totalCount);
+        return PagedList<OrderResponse>.Create(items, request.Page, request.PageSize, totalCount);
     }
 }

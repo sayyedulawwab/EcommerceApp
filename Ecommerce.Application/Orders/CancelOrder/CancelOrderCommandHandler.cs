@@ -30,15 +30,7 @@ internal sealed class CancelOrderCommandHandler(
             return Result.Failure(OrderErrors.NotFound);
         }
 
-        var productIds = order.OrderItems.Select(item => item.ProductId).Distinct().ToList();
-
-        Dictionary<ProductId, Product> products = await dbContext.Products
-            .Where(product => productIds.Contains(product.Id))
-            .ToDictionaryAsync(product => product.Id, cancellationToken);
-
-        Coupon? coupon = order.CouponId is null
-            ? null
-            : await dbContext.Coupons.FirstAsync(coupon => coupon.Id == order.CouponId, cancellationToken);
+        (Dictionary<ProductId, Product> products, Coupon? coupon) = await CancellationData.LoadAsync(dbContext, order, cancellationToken);
 
         Result cancelResult = OrderCancellationService.Cancel(order, products, coupon, timeProvider.GetUtcNow().UtcDateTime);
 

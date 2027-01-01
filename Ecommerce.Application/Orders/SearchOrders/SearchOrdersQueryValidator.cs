@@ -1,4 +1,3 @@
-using Ecommerce.Domain.Orders;
 using FluentValidation;
 
 namespace Ecommerce.Application.Orders.SearchOrders;
@@ -6,18 +5,18 @@ public class SearchOrdersQueryValidator : AbstractValidator<SearchOrdersQuery>
 {
     public const int MaxPageSize = 100;
 
+    // The number of rows up to the end of a page still fits an int.
+    public const int MaxPage = int.MaxValue / MaxPageSize;
+
     // The only columns an order list can be sorted by.
     public static readonly string[] SortColumns = ["CreatedOnUtc", "TotalPrice"];
 
     public SearchOrdersQueryValidator()
     {
         RuleFor(q => q.UserId).NotEmpty();
-        RuleFor(q => q.Page).GreaterThan(0);
+        RuleFor(q => q.Page).InclusiveBetween(1, MaxPage);
         RuleFor(q => q.PageSize).InclusiveBetween(1, MaxPageSize);
-        RuleFor(q => q.Status)
-            .Must(status => Enum.TryParse(status, ignoreCase: true, out OrderStatus parsed) && Enum.IsDefined(parsed))
-            .When(q => q.Status is not null)
-            .WithMessage("Status must be one of: " + string.Join(", ", Enum.GetNames<OrderStatus>()));
+        RuleFor(q => q.Status).ValidOrderStatus();
         RuleFor(q => q.ToUtc)
             .GreaterThanOrEqualTo(q => q.FromUtc)
             .When(q => q.FromUtc is not null && q.ToUtc is not null)

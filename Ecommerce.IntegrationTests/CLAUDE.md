@@ -19,9 +19,11 @@ Infrastructure/
   FailingSaves.cs                 EF interceptor: a save that fails before or after its commit, and a database that stays away
   HookedSaves.cs                  EF interceptor: sends another request once, just before the first save
   RacingSaves.cs                  EF interceptors that make one request lose a race: hooks before a save, as it fails and before a read
+  CountingReads.cs                EF interceptor: counts the queries, to show a page doesn't take one per row
 Helpers/
   {Entity}Data.cs                 Static builders with defaults: CategoryData, UserData, ProductData, CouponData, OrderData
   ImageData.cs, ProductImageSetup.cs   Picture files and uploads; a product to add them to, its rows and stored files
+  PlacedOrder.cs, AdminOrderData.cs    An order placed through the API (CreateAsync resets the database first); an admin's steps on it
 {Module}/
   {Action}Tests.cs                One class per endpoint/action, e.g. Products/AddProductTests.cs, Orders/PlaceOrderTests.cs
 Migrations/
