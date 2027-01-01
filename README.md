@@ -23,7 +23,7 @@ Before you deploy a tag's code anywhere, upgrade the packages that the error nam
 - **Products:** add, edit, delete, get by id (with its specifications, pictures and reviews), and search with filtering (also by specification), sorting, paging and Redis caching (HybridCache: in-memory in front of Redis, cleared by tag), and the specification filters of a category with a count per value
 - **Product pictures:** up to 5 per product (JPEG, PNG or WebP, at most 5 MB), added and deleted by admins, readable by anyone
 - **Categories:** add, edit, delete, list, and get by id
-- **Orders:** ask what a cart costs in a market, place a cash-on-delivery order with an address for the signed-in user (with an optional coupon), cancel it before payment, and list the user's own orders; admins pack, ship, deliver and cancel orders
+- **Orders:** ask what a cart costs in a market, place a cash-on-delivery order with an address for the signed-in user (with an optional coupon), cancel it until it is packed, and list the user's own orders; admins pack, ship, deliver and cancel orders
 - **Payments:** delivering a cash order records the cash as a payment, returned with the order
 - **Shop settings:** each market's currency, delivery fee and payment methods, readable by anyone
 - **Reviews:** rate (1–5) and comment on a product
