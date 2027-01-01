@@ -27,6 +27,10 @@ Helpers/
   ShopImageSetup.cs               Uploads of the shop's own pictures, their rows and files
 {Module}/
   {Action}Tests.cs                One class per endpoint/action, e.g. Products/AddProductTests.cs, Orders/PlaceOrderTests.cs
+Payments/
+  FakeSslCommerz.cs               An HTTPS server on this machine that answers as the gateway's sandbox; the real gateway class talks to it
+  PaymentHost.cs                  A host with online payment set up against it, and the calls a customer and the gateway make
+  ActivityRecorder.cs             Keeps what a trace could hold, to show the store password is in none
 Migrations/
   {Migration}Tests.cs             A migration that changes existing data or fills a new column by default, run from the migration before it; or one that adds a row, run on a new database
 SampleData/

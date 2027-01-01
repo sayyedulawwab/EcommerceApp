@@ -88,6 +88,89 @@ internal sealed class SslCommerzPaymentGateway(
         return page;
     }
 
+    public async Task<Result<IReadOnlyList<GatewayTransaction>>> FindAsync(string reference, CancellationToken cancellationToken)
+    {
+        // The gateway takes the store's password in the address here. So the address is never logged, and the
+        // HTTP client's own logs are off; its traces leave the query out unless .NET is told otherwise.
+        string query = $"tran_id={Uri.EscapeDataString(reference)}"
+            + $"&store_id={Uri.EscapeDataString(options.Value.StoreId!)}"
+            + $"&store_passwd={Uri.EscapeDataString(options.Value.StorePassword!)}"
+            + "&v=1&format=json";
+
+        using var request = new HttpRequestMessage(
+            HttpMethod.Get, new Uri(Gateway, $"/validator/api/merchantTransIDvalidationAPI.php?{query}"));
+
+        List<GatewayTransaction>? transactions = await AskAsync(request, answer => Read(answer, reference), cancellationToken);
+
+        if (transactions is null)
+        {
+            return Result.Failure<IReadOnlyList<GatewayTransaction>>(PaymentErrors.GatewayUnavailable);
+        }
+
+        return transactions;
+    }
+
+    // Null when the gateway didn't do what was asked, such as for a wrong password.
+    private List<GatewayTransaction>? Read(JsonElement answer, string reference)
+    {
+        bool done = Text(answer, "APIConnect") == "DONE";
+        bool listed = answer.TryGetProperty("element", out JsonElement entries) && entries.ValueKind == JsonValueKind.Array;
+
+        if (!done || (!listed && Text(answer, "no_of_trans_found") != "0"))
+        {
+            logger.LogWarning("The payment gateway didn't answer what was asked about a payment");
+
+            return null;
+        }
+
+        if (!listed)
+        {
+            return [];
+        }
+
+        return
+        [
+            .. entries.EnumerateArray()
+                .Where(entry => entry.ValueKind == JsonValueKind.Object && Text(entry, "tran_id") == reference)
+                .Select(Transaction),
+        ];
+    }
+
+    // The gateway's times aren't read: they come in different time zones.
+    private static GatewayTransaction Transaction(JsonElement entry)
+    {
+        GatewayState state = Text(entry, "status") switch
+        {
+            "VALID" or "VALIDATED" => GatewayState.Paid,
+            "FAILED" => GatewayState.Failed,
+            "CANCELLED" => GatewayState.Cancelled,
+            _ => GatewayState.Open,
+        };
+
+        // What was asked for, in the currency asked for. The gateway may also convert it, into other fields.
+        // Digits and a decimal point only: a comma read as a thousands separator would make another amount.
+        decimal? amount = decimal.TryParse(Text(entry, "currency_amount"), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out decimal value)
+            ? value
+            : null;
+
+        string? gatewayId = Text(entry, "bank_tran_id") is { Length: > 0 } bankId ? bankId : Text(entry, "val_id");
+
+        return new GatewayTransaction(
+            state,
+            amount,
+            Text(entry, "currency_type"),
+            // Safe only when the gateway says so.
+            Text(entry, "risk_level") != "0",
+            string.IsNullOrEmpty(gatewayId) ? null : Fitting(gatewayId));
+    }
+
+    private static string Fitting(string gatewayId)
+    {
+        string text = gatewayId.Replace("\0", string.Empty, StringComparison.Ordinal);
+
+        return text.Length <= Payment.GatewayIdMaxLength ? text : text[..Payment.GatewayIdMaxLength];
+    }
+
     // Null when there is no usable answer: not reached, too slow, an error status, not a JSON object, a value that
     // can't be read, or what `read` can't use.
     private async Task<T?> AskAsync<T>(

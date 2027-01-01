@@ -24,7 +24,7 @@ Before you deploy a tag's code anywhere, upgrade the packages that the error nam
 - **Product pictures:** up to 5 per product (JPEG, PNG or WebP, at most 5 MB), added and deleted by admins, readable by anyone
 - **Categories:** add, edit, delete, list, and get by id
 - **Orders:** ask what a cart costs in a market, place an order with an address for the signed-in user, paid on delivery or online (with an optional coupon), cancel it until it is packed, and list the user's own orders; admins pack, ship, deliver and cancel orders
-- **Payments:** delivering a cash order records the cash as a payment, returned with the order; an online order can be sent to SSLCommerz's payment page (sandbox only)
+- **Payments:** delivering a cash order records the cash as a payment, returned with the order; an online order is paid on SSLCommerz's page (sandbox only) and recorded after the API has asked the gateway about it
 - **Shop settings:** each market's currency, delivery fee and payment methods, readable by anyone
 - **Shop content:** the shop's name, headline, footer, three Markdown pages and an opening picture with price tags on products, readable by anyone and edited by admins
 - **Reviews:** rate (1–5) and comment on a product
@@ -117,7 +117,7 @@ dotnet test --project Ecommerce.IntegrationTests/Ecommerce.IntegrationTests.cspr
 
 All routes are versioned, and the version is read only from the URL (`/api/v1/...`). Endpoints marked 🔒 require the access token cookie that `/api/v1/auth/login` sets. Endpoints marked 🛡️ also require an admin: a customer gets 403.
 
-The API is built for a browser frontend served from the same origin. Tokens never appear in a response body: login and refresh set them as `HttpOnly`, `Secure`, `SameSite=Strict` cookies, and the browser sends them back on its own. Every request other than GET must also send the header `X-CSRF: 1`, or it gets 403. In Scalar or Swagger UI, call login first; both add the header for you.
+The API is built for a browser frontend served from the same origin. Tokens never appear in a response body: login and refresh set them as `HttpOnly`, `Secure`, `SameSite=Strict` cookies, and the browser sends them back on its own. Every request other than GET must also send the header `X-CSRF: 1`, or it gets 403; the only exceptions are the two POST addresses the payment gateway comes back to (Orders below). In Scalar or Swagger UI, call login first; both add the header for you.
 
 ### Auth
 
@@ -341,7 +341,22 @@ An order moves `Placed` → `Packed` → `Shipped` → `Delivered`, one step at 
 
 Delivering a cash-on-delivery order records the cash collected: the order gets `paidOnUtc` and one payment for its total. Orders also return `payments`, oldest first, each with `id`, `status`, `reason`, `gatewayId`, `amount`, `currency` and `createdOnUtc`. The statuses are `Pending`, `Succeeded`, `Failed`, `Cancelled`, `NeedsAttention` and `Refunded`. `reason` (why the shop has to look at a payment) and `gatewayId` (the gateway's id of it) are for admins: they are null in a customer's answers, where the status `NeedsAttention` says that the shop is looking at it. An admin gets them from `/admin/orders` and from an order read by id, not from their own list at `/orders`. A cash order has no payment until it is delivered.
 
-`POST /api/v1/orders/{id}/payments` starts one attempt to pay an online order and answers `{ "redirectUrl": "..." }`, the page to send the browser to. The attempt is `Pending`, for the order's total. It is 409 when the order is paid on delivery (`Order.NotPayableOnline`), already paid (`Order.AlreadyPaid`), cancelled (`Order.Cancelled`) or older than the payment window (`Order.PaymentWindowClosed`), 404 `Payment.NotAvailable` when no gateway is set up, and 503 `Payment.GatewayUnavailable` when the gateway gave no page: the order stays, and asking again makes a new attempt. Nothing yet records the outcome of a payment, so the order is not marked paid.
+`POST /api/v1/orders/{id}/payments` starts one attempt to pay an online order and answers `{ "redirectUrl": "..." }`, the page to send the browser to. The attempt is `Pending`, for the order's total. It is 409 when the order is paid on delivery (`Order.NotPayableOnline`), already paid (`Order.AlreadyPaid`), cancelled (`Order.Cancelled`) or older than the payment window (`Order.PaymentWindowClosed`), 404 `Payment.NotAvailable` when no gateway is set up, and 503 `Payment.GatewayUnavailable` when the gateway gave no page: the order stays, and asking again makes a new attempt.
+
+The gateway comes back to two anonymous addresses, both form posts of at most 64 KB, together limited to 60 calls a minute per IP (`RateLimiting__PaymentCallbacks__PermitLimit`). They must be reachable through the shop's address; the gateway can't send its notice to `localhost`.
+
+| Method | Route | Description |
+| ------ | ----- | ----------- |
+| POST   | `/api/v1/payments/sslcommerz/return` | The customer's browser after paying: answers 303 to the shop's `/orders/{id}`, or `/orders` for an unknown reference |
+| POST   | `/api/v1/payments/sslcommerz/ipn` | The gateway's own notice: answers 200 |
+
+Anyone can post to them, so nothing they send is believed: only `tran_id`, our reference, is read, and the API then asks the gateway about that payment. Calling them again, or both at once, records nothing twice. What the gateway answers becomes:
+
+- Paid, with the asked amount and currency: the payment is `Succeeded` and the order gets `paidOnUtc`, in one save.
+- Failed or cancelled: recorded as such, and the customer can start another attempt. Still open, unknown or no answer: nothing changes.
+- Paid, but something is off: `NeedsAttention`, with the `reason` `LatePayment` (the order was cancelled), `DuplicatePayment` (paid a second time), `AmountMismatch` or `RiskHold` (the gateway flagged it). The order is not marked paid, except that of two payments under one reference a sound one still pays it.
+
+An order paid online can be packed, and can't be cancelled.
 
 **Changed for clients:** the statuses `StockConfirmed` and `Paid`, which no order ever had, are gone; a paid order is one with `paidOnUtc`.
 

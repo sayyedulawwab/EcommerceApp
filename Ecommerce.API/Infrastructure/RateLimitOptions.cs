@@ -2,7 +2,7 @@ using System.ComponentModel.DataAnnotations;
 
 namespace Ecommerce.API.Infrastructure;
 
-// Sliding-window limit for one group of /auth endpoints, counted per client IP.
+// Sliding-window limit for one group of endpoints, counted per client IP.
 public abstract class RateLimitOptions
 {
     [Range(1, 1_000_000)]
@@ -33,5 +33,17 @@ public sealed class TokensRateLimitOptions : RateLimitOptions
     public TokensRateLimitOptions()
     {
         PermitLimit = 30;
+    }
+}
+
+// The payment gateway's return and notice: anonymous, and each call for a known payment asks the gateway.
+public sealed class PaymentCallbacksRateLimitOptions : RateLimitOptions
+{
+    public const string PolicyName = "payment-callbacks";
+    public const string SectionName = "RateLimiting:PaymentCallbacks";
+
+    public PaymentCallbacksRateLimitOptions()
+    {
+        PermitLimit = 60;
     }
 }

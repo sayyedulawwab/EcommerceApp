@@ -38,6 +38,12 @@ public sealed class OpenApiDocumentTests
                 {
                     Assert.Equal(["200", "201"], successes.Select(response => response.Name).Order());
                 }
+                // The gateway's return answers only with a redirect.
+                else if (item.Path == "/api/v1/payments/sslcommerz/return")
+                {
+                    Assert.Empty(successes);
+                    Assert.True(item.Operation.Value.GetProperty("responses").TryGetProperty("303", out _));
+                }
                 else
                 {
                     Assert.Single(successes);
@@ -45,8 +51,9 @@ public sealed class OpenApiDocumentTests
 
                 Assert.All(successes, success =>
                 {
-                    // Only 204 has no body. The one body that isn't JSON is a picture.
-                    if (success.Name != "204")
+                    // Only 204 and the answer to the gateway's notice have no body. The one body that isn't JSON
+                    // is a picture.
+                    if (success.Name != "204" && item.Path != "/api/v1/payments/sslcommerz/ipn")
                     {
                         JsonElement content = success.Value.GetProperty("content");
                         string type = content.TryGetProperty("image/png", out _) ? "image/png" : "application/json";

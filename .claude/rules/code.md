@@ -18,7 +18,7 @@ paths:
 | JWT Bearer (`JsonWebTokenHandler`)       | Auth for a browser frontend; 15-minute access token + rotating refresh token, both only in HttpOnly `Secure` `SameSite=Strict` cookies (never the body or an `Authorization` header), plus a required `X-CSRF: 1` header on writes; `[Authorize]` on controllers, `[Authorize(Roles = Roles.Admin)]` on admin writes |
 | BCrypt.Net-Next                         | Password hashing (bcrypt, work factor 12)                      |
 | Azure.Storage.Blobs                     | File storage behind `IFileStorage` (Azurite locally)           |
-| Microsoft.AspNetCore.RateLimiting       | Per-IP sliding-window limits on the `/auth` endpoints                |
+| Microsoft.AspNetCore.RateLimiting       | Per-IP sliding-window limits on the `/auth` endpoints and the payment gateway's return and notice |
 | Asp.Versioning                          | URL segment only (`/api/v1/...`)                               |
 | Microsoft.AspNetCore.OpenApi            | The OpenAPI document at `/openapi/v1.json` (Development only)  |
 | Swagger UI, Scalar.AspNetCore           | Render that document at `/swagger` and `/scalar` (Development only) |
@@ -60,7 +60,7 @@ Each module uses the same name in every layer (plural folders in Domain, Applica
 | `Categories` | `Category`            | Add, Edit, Delete, GetCategories, GetCategoryById        |
 | `Products`   | `Product`, `ProductImage` | Add, Edit, Delete, GetProductById (with specifications, pictures and reviews), SearchProduct (Dapper, paged, cached except keyword and specification searches, trigram-indexed keyword), GetProductFilters (a category's specification values with counts; Dapper, cached), AddProductImage, DeleteProductImage, GetProductImage |
 | `Orders`     | `Order` → `OrderItem` | PlaceOrder (optional coupon), GetOrderQuote (what a cart costs in a market; anonymous without a coupon; changes nothing), CancelOrder, SearchOrders (the user's own; paged, sorted, filtered), GetOrderById (the user's own, or any for an admin); for admins (`AdminOrdersController`) SearchOrdersAsAdmin (all customers'; paged, newest first, filtered), PackOrder, ShipOrder, DeliverOrder, CancelOrderAsAdmin |
-| `Payments`   | `Payment`             | StartPayment (`POST orders/{id}/payments`, through the `IPaymentGateway` port: SSLCommerz, sandbox only). DeliverOrder records a cash order's payment through `OrderDeliveryService`, and the order reads return each order's payments |
+| `Payments`   | `Payment`             | StartPayment (`POST orders/{id}/payments`, through the `IPaymentGateway` port: SSLCommerz, sandbox only), RecordPayment (the gateway's return and notice: asks the gateway, then `OrderPaymentService` decides). DeliverOrder records a cash order's payment through `OrderDeliveryService`, and the order reads return each order's payments |
 | `Coupons`    | `Coupon`              | Add, Edit, Delete, GetCoupons (admins only)               |
 | `Reviews`    | `Review`              | AddReview                                                |
 | `Users`      | `User`, `RefreshToken` | Register (command), Login (command → access + refresh token), Refresh, Logout (exposed via `AuthController`), GetCurrentUser (`UsersController`) |

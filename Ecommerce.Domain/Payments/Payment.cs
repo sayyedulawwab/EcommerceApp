@@ -35,7 +35,7 @@ public sealed class Payment : AggregateRoot<PaymentId>
     public Money Amount { get; private set; } = null!;
     public DateTime CreatedOnUtc { get; private set; }
 
-#pragma warning disable S1144 // Only EF Core sets these until there are online payments.
+#pragma warning disable S1144 // Only EF Core sets Note until something writes one.
     // Why an admin had to look at it. Null for a payment that never needed one.
     public PaymentAttentionReason? AttentionReason { get; private set; }
     // Our own reference, sent to the gateway. Null for cash.
@@ -81,11 +81,33 @@ public sealed class Payment : AggregateRoot<PaymentId>
     // The gateway gave no payment page for this attempt.
     public void Fail(DateTime utcNow)
     {
+        Close(PaymentStatus.Failed, utcNow);
+    }
+
+    // Nothing was paid: status is Failed or Cancelled. Only a pending attempt changes.
+    internal void Close(PaymentStatus status, DateTime utcNow)
+    {
         if (Status == PaymentStatus.Pending)
         {
-            Status = PaymentStatus.Failed;
+            Status = status;
             UpdatedOnUtc = utcNow;
         }
+    }
+
+    // Internal, like CashReceived: a payment only succeeds together with its order.
+    internal void Succeed(string? gatewayId, DateTime utcNow)
+    {
+        Status = PaymentStatus.Succeeded;
+        GatewayId = gatewayId;
+        UpdatedOnUtc = utcNow;
+    }
+
+    internal void Flag(PaymentAttentionReason reason, string? gatewayId, DateTime utcNow)
+    {
+        Status = PaymentStatus.NeedsAttention;
+        AttentionReason = reason;
+        GatewayId = gatewayId;
+        UpdatedOnUtc = utcNow;
     }
 
     // Internal so a payment only succeeds through a domain service, which also marks the order paid.

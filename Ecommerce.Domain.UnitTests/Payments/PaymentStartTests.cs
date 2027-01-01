@@ -73,7 +73,7 @@ public class PaymentStartTests
     public void Start_Should_Fail_ForAPaidOrder()
     {
         Order order = OnlineOrder();
-        // No operation of this release pays an online order.
+        // As a recorded payment leaves it.
         Set(order, nameof(Domain.Orders.Order.PaidOnUtc), PlacedOnUtc);
 
         Result<Payment> result = Payment.Start(order, Window, PlacedOnUtc);
@@ -148,7 +148,7 @@ public class PaymentStartTests
             PlacedOnUtc).Value;
     }
 
-    // For states no operation of this release leads to.
+    // Puts the order in a state without the operations that lead to it.
     private static void Set(Order order, string property, object? value)
     {
         typeof(Order).GetProperty(property)!.SetValue(order, value);

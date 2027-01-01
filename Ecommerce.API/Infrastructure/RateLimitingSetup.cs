@@ -27,6 +27,11 @@ internal static class RateLimitingSetup
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
+        services.AddOptions<PaymentCallbacksRateLimitOptions>()
+            .BindConfiguration(PaymentCallbacksRateLimitOptions.SectionName)
+            .ValidateDataAnnotations()
+            .ValidateOnStart();
+
         services.AddRateLimiter(options =>
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
@@ -58,6 +63,9 @@ internal static class RateLimitingSetup
 
             options.AddPolicy(TokensRateLimitOptions.PolicyName, httpContext =>
                 GetPartition<TokensRateLimitOptions>(httpContext));
+
+            options.AddPolicy(PaymentCallbacksRateLimitOptions.PolicyName, httpContext =>
+                GetPartition<PaymentCallbacksRateLimitOptions>(httpContext));
         });
 
         return services;
@@ -67,9 +75,14 @@ internal static class RateLimitingSetup
     {
         string? policyName = httpContext.GetEndpoint()?.Metadata.GetMetadata<EnableRateLimitingAttribute>()?.PolicyName;
 
-        return policyName == TokensRateLimitOptions.PolicyName
-            ? httpContext.RequestServices.GetRequiredService<IOptions<TokensRateLimitOptions>>().Value.WindowSeconds
-            : httpContext.RequestServices.GetRequiredService<IOptions<CredentialsRateLimitOptions>>().Value.WindowSeconds;
+        RateLimitOptions limits = policyName switch
+        {
+            TokensRateLimitOptions.PolicyName => httpContext.RequestServices.GetRequiredService<IOptions<TokensRateLimitOptions>>().Value,
+            PaymentCallbacksRateLimitOptions.PolicyName => httpContext.RequestServices.GetRequiredService<IOptions<PaymentCallbacksRateLimitOptions>>().Value,
+            _ => httpContext.RequestServices.GetRequiredService<IOptions<CredentialsRateLimitOptions>>().Value,
+        };
+
+        return limits.WindowSeconds;
     }
 
     private static RateLimitPartition<string> GetPartition<TOptions>(HttpContext httpContext)

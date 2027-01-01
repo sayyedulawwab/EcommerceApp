@@ -1,5 +1,6 @@
 using System.Net;
 using Ecommerce.API.Extensions;
+using Ecommerce.Application.Payments;
 using Ecommerce.Domain.Abstractions;
 
 namespace Ecommerce.API.Middleware;
@@ -25,7 +26,7 @@ internal sealed class CsrfHeaderMiddleware(RequestDelegate next)
 
         bool isSafe = HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method);
 
-        if (!isSafe && context.Request.Headers[HeaderName] != "1")
+        if (!isSafe && !IsGatewayCallback(context.Request) && context.Request.Headers[HeaderName] != "1")
         {
             context.Response.StatusCode = StatusCodes.Status403Forbidden;
 
@@ -39,5 +40,14 @@ internal sealed class CsrfHeaderMiddleware(RequestDelegate next)
         }
 
         await next(context);
+    }
+
+    // The payment gateway posts to these two from its own site, and neither acts on anything the caller says.
+    // The paths are compared whole and exactly, so no other address gets through with them.
+    private static bool IsGatewayCallback(HttpRequest request)
+    {
+        return HttpMethods.IsPost(request.Method)
+            && (string.Equals(request.Path.Value, PaymentCallbackPaths.Return, StringComparison.Ordinal)
+                || string.Equals(request.Path.Value, PaymentCallbackPaths.Notice, StringComparison.Ordinal));
     }
 }

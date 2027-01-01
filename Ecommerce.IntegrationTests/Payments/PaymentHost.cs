@@ -5,6 +5,7 @@ using Ecommerce.API.Controllers;
 using Ecommerce.API.Controllers.Orders;
 using Ecommerce.Application.Abstractions.Auth;
 using Ecommerce.Application.Abstractions.Payments;
+using Ecommerce.Application.Orders.GetOrderQuote;
 using Ecommerce.Domain.Categories;
 using Ecommerce.Domain.Products;
 using Ecommerce.Domain.Users;
@@ -72,6 +73,11 @@ internal sealed class PaymentHost : IAsyncDisposable
 
         payments._host = factory.WithWebHostBuilder(builder =>
         {
+            // The Development settings export telemetry to a collector that isn't here, and each host would wait
+            // for it when it is disposed. UseSetting, because Program reads these before the app is built.
+            builder.UseSetting("Otlp:LogsEndpoint", "");
+            builder.UseSetting("Otlp:TracesEndpoint", "");
+            builder.UseSetting("Otlp:MetricsEndpoint", "");
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(configuration));
             builder.ConfigureLogging(logging => logging
                 .AddProvider(payments.Logs)
@@ -113,10 +119,11 @@ internal sealed class PaymentHost : IAsyncDisposable
         return client;
     }
 
-    // A customer's new online order of 3 keyboards: 300 and the delivery fee of 100, in BDT.
-    public async Task<PlacedOrder> PlaceOrderAsync()
+    // A customer's new online order of 3 keyboards: 300 and the delivery fee of 100, in BDT. An international one
+    // is in USD, at the total the quote gives.
+    public async Task<PlacedOrder> PlaceOrderAsync(bool international = false)
     {
-        (HttpResponseMessage response, User customer, Product keyboard) = await TryPlaceOrderAsync();
+        (HttpResponseMessage response, User customer, Product keyboard) = await TryPlaceOrderAsync(international);
         response.EnsureSuccessStatusCode();
 
         Guid id = (await response.Content.ReadFromJsonAsync<IdResponse>())!.Id;
@@ -124,11 +131,13 @@ internal sealed class PaymentHost : IAsyncDisposable
         return new PlacedOrder(id, customer, keyboard);
     }
 
-    public async Task<(HttpResponseMessage Response, User Customer, Product Keyboard)> TryPlaceOrderAsync()
+    public async Task<(HttpResponseMessage Response, User Customer, Product Keyboard)> TryPlaceOrderAsync(bool international = false)
     {
         User customer = UserData.Create($"{Guid.NewGuid():N}@example.com");
-        Category category = CategoryData.Create();
-        Product keyboard = ProductData.CreateProduct(category.Id, 100m, "BDT");
+        // A test may place two orders, and category names and codes are unique.
+        string suffix = $"{Guid.NewGuid():N}";
+        Category category = CategoryData.Create($"Electronics {suffix}", suffix);
+        Product keyboard = ProductData.CreateProduct(category.Id, 100m, international ? "USD" : "BDT");
 
         await _factory.ExecuteScopeAsync(async sp =>
         {
@@ -140,6 +149,20 @@ internal sealed class PaymentHost : IAsyncDisposable
         using HttpClient client = ClientFor(customer.Id.Value);
         PlaceOrderRequest request = OrderData.Request(400m, (keyboard.Id.Value, 3)) with { PaymentMethod = "Online" };
 
+        if (international)
+        {
+            var quoteRequest = new GetOrderQuoteRequest("International", [new GetOrderQuoteItemRequest(keyboard.Id.Value, 3)], null);
+            HttpResponseMessage quoteResponse = await client.PostAsJsonAsync("/api/v1/orders/quote", quoteRequest);
+            quoteResponse.EnsureSuccessStatusCode();
+
+            request = request with
+            {
+                Market = "International",
+                Address = OrderData.Address with { Country = "US" },
+                ExpectedTotal = (await quoteResponse.Content.ReadFromJsonAsync<OrderQuoteResponse>())!.Total,
+            };
+        }
+
         HttpResponseMessage response = await client.PostAsJsonAsync("/api/v1/orders", request);
 
         return (response, customer, keyboard);
@@ -150,6 +173,43 @@ internal sealed class PaymentHost : IAsyncDisposable
         using HttpClient client = ClientFor(order.Customer.Id.Value);
 
         return await client.PostAsync($"/api/v1/orders/{order.Id}/payments", null);
+    }
+
+    // An online order with one attempt to pay it.
+    public async Task<(PlacedOrder Order, string Reference)> StartPaymentAsync()
+    {
+        PlacedOrder order = await PlaceOrderAsync();
+
+        return (order, await StartAttemptAsync(order));
+    }
+
+    public async Task<string> StartAttemptAsync(PlacedOrder order)
+    {
+        (await PayAsync(order)).EnsureSuccessStatusCode();
+
+        return Gateway.Requests.Last(request => request.Method == "POST").Fields["tran_id"];
+    }
+
+    // A call as the gateway's page makes it: a form from another site, signed in as nobody, without X-CSRF.
+    // action is "return" or "ipn".
+    public async Task<HttpResponseMessage> CallbackAsync(string action, string reference, params (string Name, string Value)[] more)
+    {
+        using HttpClient client = _host.CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+            AllowAutoRedirect = false,
+            HandleCookies = false,
+        });
+        client.DefaultRequestHeaders.Remove(IntegrationTestFactory.CsrfHeaderName);
+        client.DefaultRequestHeaders.Add("Origin", "null");
+
+        using var form = new FormUrlEncodedContent(
+        [
+            new("tran_id", reference),
+            .. more.Select(field => new KeyValuePair<string, string>(field.Name, field.Value)),
+        ]);
+
+        return await client.PostAsync($"/api/v1/payments/sslcommerz/{action}", form);
     }
 
     public async ValueTask DisposeAsync()
