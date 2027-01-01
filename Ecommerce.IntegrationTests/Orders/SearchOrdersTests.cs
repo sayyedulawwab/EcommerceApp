@@ -174,7 +174,7 @@ public sealed class SearchOrdersTests
 
     [Theory]
     [InlineData("sortColumn=UserId")]
-    [InlineData("status=Shipped")]
+    [InlineData("status=Paid")]
     [InlineData("pageSize=101")]
     [InlineData("from=2026-02-01T00:00:00Z&to=2026-01-01T00:00:00Z")]
     public async Task SearchOrders_ShouldReturnBadRequest_WhenTheSearchIsInvalid(string queryString)

@@ -61,7 +61,19 @@ public class SearchOrdersQueryValidatorTests
     }
 
     [Theory]
-    [InlineData("Shipped")]
+    [InlineData("Packed")]
+    [InlineData("shipped")]
+    public void Validate_Should_ReturnNoErrors_WhenStatusIsADeliveryStep(string status)
+    {
+        ValidationResult result = Validator.Validate(ValidQuery with { Status = status });
+
+        Assert.True(result.IsValid);
+    }
+
+    [Theory]
+    [InlineData("Paid")]
+    [InlineData("StockConfirmed")]
+    [InlineData("2")]
     [InlineData("99")]
     public void Validate_Should_ReturnError_WhenStatusIsNotAnOrderStatus(string status)
     {

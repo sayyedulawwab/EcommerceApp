@@ -16,6 +16,9 @@ public sealed class OrderResponse
     public OrderAddressResponse? Address { get; init; }
     public required string Status { get; init; }
     public DateTime CreatedOnUtc { get; init; }
+    // Each is null until the order reaches that point.
+    public DateTime? PaidOnUtc { get; init; }
+    public DateTime? PackedOnUtc { get; init; }
     public DateTime? ShippedOnUtc { get; init; }
     public DateTime? DeliveredOnUtc { get; init; }
     public DateTime? CancelledOnUtc { get; init; }

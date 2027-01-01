@@ -87,6 +87,10 @@ internal sealed class SearchOrdersQueryHandler(IApplicationDbContext dbContext)
             },
             Status = order.Status.ToString(),
             CreatedOnUtc = order.CreatedOnUtc,
+            PaidOnUtc = order.PaidOnUtc,
+            PackedOnUtc = order.PackedOnUtc,
+            ShippedOnUtc = order.ShippedOnUtc,
+            DeliveredOnUtc = order.DeliveredOnUtc,
             CancelledOnUtc = order.CancelledOnUtc
         });
 

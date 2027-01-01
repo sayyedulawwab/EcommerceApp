@@ -141,6 +141,10 @@ namespace Ecommerce.Infrastructure.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_on_utc");
 
+                    b.Property<DateTime?>("DeliveredOnUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("delivered_on_utc");
+
                     b.Property<decimal>("DeliveryFee")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("decimal(18, 2)")
@@ -152,11 +156,23 @@ namespace Ecommerce.Infrastructure.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("market");
 
+                    b.Property<DateTime?>("PackedOnUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("packed_on_utc");
+
+                    b.Property<DateTime?>("PaidOnUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("paid_on_utc");
+
                     b.Property<int>("PaymentMethod")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("integer")
                         .HasDefaultValue(1)
                         .HasColumnName("payment_method");
+
+                    b.Property<DateTime?>("ShippedOnUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("shipped_on_utc");
 
                     b.Property<int>("Status")
                         .HasColumnType("integer")

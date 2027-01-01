@@ -23,7 +23,7 @@ Before you deploy a tag's code anywhere, upgrade the packages that the error nam
 - **Products:** add, edit, delete, get by id (with its specifications, pictures and reviews), and search with filtering (also by specification), sorting, paging and Redis caching (HybridCache: in-memory in front of Redis, cleared by tag), and the specification filters of a category with a count per value
 - **Product pictures:** up to 5 per product (JPEG, PNG or WebP, at most 5 MB), added and deleted by admins, readable by anyone
 - **Categories:** add, edit, delete, list, and get by id
-- **Orders:** ask what a cart costs in a market, place a cash-on-delivery order with an address for the signed-in user (with an optional coupon), cancel it before payment, and list the user's own orders
+- **Orders:** ask what a cart costs in a market, place a cash-on-delivery order with an address for the signed-in user (with an optional coupon), cancel it before payment, and list the user's own orders; admins pack, ship, deliver and cancel orders
 - **Shop settings:** each market's currency, delivery fee and payment methods, readable by anyone
 - **Reviews:** rate (1–5) and comment on a product
 - **Users:** register, log in and read the signed-in user's profile (bcrypt-hashed passwords, 15-minute JWT access tokens and rotating refresh tokens in HttpOnly cookies, a CSRF header check, per-IP sliding-window rate limits on `/auth`, emails stored lowercase)
@@ -227,6 +227,10 @@ POST /api/v1/categories
 | POST   | `/api/v1/orders` 🔒 | Place an order for the signed-in user    |
 | POST   | `/api/v1/orders/quote` | What a cart costs in a market; changes nothing |
 | POST   | `/api/v1/orders/{id}/cancel` 🔒 | Cancel a placed order: stock and the coupon use are given back |
+| POST   | `/api/v1/admin/orders/{id}/pack` 🛡️ | Mark a placed order packed |
+| POST   | `/api/v1/admin/orders/{id}/ship` 🛡️ | Mark a packed order shipped |
+| POST   | `/api/v1/admin/orders/{id}/deliver` 🛡️ | Mark a shipped order delivered |
+| POST   | `/api/v1/admin/orders/{id}/cancel` 🛡️ | Cancel an unpaid order that isn't delivered |
 
 ```json
 POST /api/v1/orders
@@ -296,7 +300,11 @@ POST /api/v1/orders/quote
 
 The same product sent twice is added up into one line. A request holds at most 100 items, and its body at most 64 KB. A line that can't be ordered is still listed, is left out of the totals, and is named in `problems` as `{ "code", "productId" }`: `NotFound`, `NotSoldInMarket` (no price in the market's currency) or `InsufficientStock`. A coupon that can't be used adds `CouponInvalid` with a null `productId`. When no line counts, the discount and the delivery fee are 0.
 
-Order search query parameters, all optional: `status` (`Placed`, `Cancelled`, ...), `from` and `to` (ISO 8601 with an offset, filtering on the order date), `page` (default 1), `pageSize` (default 10, at most 100), `sortColumn` (`CreatedOnUtc` or `TotalPrice`) and `sortOrder` (`asc` or `desc`, default `desc`). The result is paged like the product search.
+An order moves `Placed` → `Packed` → `Shipped` → `Delivered`, one step at a time, or becomes `Cancelled`. Each admin step answers 204, also when it is sent again for the step the order is on, and 409 `Order.InvalidStatusChange` when it skips a step or goes back. Two changes to one order at the same moment: one gets 409 `Concurrency.Conflict` and can send it again. Packing is also 409 for an online order that isn't paid (`Order.NotPaid`) and for an order without an address (`Order.NoAddress`), which can only be cancelled. A customer can cancel only while the order is `Placed`; an admin can also cancel a packed or shipped one, for example when the delivery was refused. A paid order can't be cancelled, because there are no refunds (409 `Order.CannotCancel`). Orders carry `paidOnUtc`, `packedOnUtc`, `shippedOnUtc`, `deliveredOnUtc` and `cancelledOnUtc`, each null until then.
+
+**Changed for clients:** the statuses `StockConfirmed` and `Paid`, which no order ever had, are gone; a paid order is one with `paidOnUtc`.
+
+Order search query parameters, all optional: `status` (`Placed`, `Packed`, `Shipped`, `Delivered` or `Cancelled`), `from` and `to` (ISO 8601 with an offset, filtering on the order date), `page` (default 1), `pageSize` (default 10, at most 100), `sortColumn` (`CreatedOnUtc` or `TotalPrice`) and `sortOrder` (`asc` or `desc`, default `desc`). The result is paged like the product search.
 
 ### Coupons
 

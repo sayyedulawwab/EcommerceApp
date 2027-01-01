@@ -59,7 +59,7 @@ Each module uses the same name in every layer (plural folders in Domain, Applica
 | ------------ | --------------------- | -------------------------------------------------------- |
 | `Categories` | `Category`            | Add, Edit, Delete, GetCategories, GetCategoryById        |
 | `Products`   | `Product`, `ProductImage` | Add, Edit, Delete, GetProductById (with specifications, pictures and reviews), SearchProduct (Dapper, paged, cached except keyword and specification searches, trigram-indexed keyword), GetProductFilters (a category's specification values with counts; Dapper, cached), AddProductImage, DeleteProductImage, GetProductImage |
-| `Orders`     | `Order` → `OrderItem` | PlaceOrder (optional coupon), GetOrderQuote (what a cart costs in a market; anonymous without a coupon; changes nothing), CancelOrder, SearchOrders (the user's own; paged, sorted, filtered) |
+| `Orders`     | `Order` → `OrderItem` | PlaceOrder (optional coupon), GetOrderQuote (what a cart costs in a market; anonymous without a coupon; changes nothing), CancelOrder, SearchOrders (the user's own; paged, sorted, filtered); for admins (`AdminOrdersController`) PackOrder, ShipOrder, DeliverOrder, CancelOrderAsAdmin |
 | `Coupons`    | `Coupon`              | Add, Edit, Delete, GetCoupons (admins only)               |
 | `Reviews`    | `Review`              | AddReview                                                |
 | `Users`      | `User`, `RefreshToken` | Register (command), Login (command → access + refresh token), Refresh, Logout (exposed via `AuthController`), GetCurrentUser (`UsersController`) |
@@ -149,7 +149,7 @@ These exist in the codebase today. Leave them alone unless asked:
 - Passwords are bcrypt hashes. A row with an older hash (PBKDF2 or SHA-256, from a dev database made before bcrypt) can no longer log in; recreate the dev data. There is no password-change endpoint; when one is added it must revoke all of the user's refresh tokens.
 - Emails are compared exactly as typed, so `Jane@x.com` and `jane@x.com` are two accounts (the unique index is case-sensitive).
 - Login reports a missing user and a wrong password with the same `UserErrors.InvalidCredentials` (401), so it doesn't reveal which emails are registered. Keep it that way.
-- `OrderResponse.ShippedOnUtc/DeliveredOnUtc` and `OrderItemResponse.UpdatedOnUtc` exist but are never populated.
+- `OrderItemResponse.UpdatedOnUtc` exists but is never populated.
 - `HybridCache` has no backplane. `RemoveByTagAsync` clears the calling instance's in-memory copy and marks the tag in Redis, but other running instances keep serving their own in-memory copy until it expires (`LocalCacheExpiration`, 1 minute). With several instances, a product change can show as stale for up to that long on the others.
 - Domain event handlers are auto-registered by the Scrutor scan in `Ecommerce.Application/DependencyInjection.cs`.
 - A coupon's usage limit is shared by all customers ("the first 100 orders"). There's no per-customer limit.

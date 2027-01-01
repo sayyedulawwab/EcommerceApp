@@ -1,6 +1,10 @@
 using Ecommerce.Application.Categories.DeleteCategory;
 using Ecommerce.Application.Coupons.DeleteCoupon;
 using Ecommerce.Application.Orders.CancelOrder;
+using Ecommerce.Application.Orders.CancelOrderAsAdmin;
+using Ecommerce.Application.Orders.DeliverOrder;
+using Ecommerce.Application.Orders.PackOrder;
+using Ecommerce.Application.Orders.ShipOrder;
 using Ecommerce.Application.Products.DeleteProduct;
 using FluentValidation.Results;
 
@@ -55,5 +59,37 @@ public class IdValidatorTests
         ValidationResult result = new CancelOrderCommandValidator().Validate(new CancelOrderCommand(Guid.Empty, Guid.CreateVersion7()));
 
         ValidationAssert.HasSingleError(result, nameof(CancelOrderCommand.UserId));
+    }
+
+    [Fact]
+    public void CancelOrderAsAdmin_Should_ReturnError_WhenIdIsEmpty()
+    {
+        ValidationResult result = new CancelOrderAsAdminCommandValidator().Validate(new CancelOrderAsAdminCommand(Guid.Empty));
+
+        ValidationAssert.HasSingleError(result, "Id");
+    }
+
+    [Fact]
+    public void PackOrder_Should_ReturnError_WhenIdIsEmpty()
+    {
+        ValidationResult result = new PackOrderCommandValidator().Validate(new PackOrderCommand(Guid.Empty));
+
+        ValidationAssert.HasSingleError(result, "Id");
+    }
+
+    [Fact]
+    public void ShipOrder_Should_ReturnError_WhenIdIsEmpty()
+    {
+        ValidationResult result = new ShipOrderCommandValidator().Validate(new ShipOrderCommand(Guid.Empty));
+
+        ValidationAssert.HasSingleError(result, "Id");
+    }
+
+    [Fact]
+    public void DeliverOrder_Should_ReturnError_WhenIdIsEmpty()
+    {
+        ValidationResult result = new DeliverOrderCommandValidator().Validate(new DeliverOrderCommand(Guid.Empty));
+
+        ValidationAssert.HasSingleError(result, "Id");
     }
 }

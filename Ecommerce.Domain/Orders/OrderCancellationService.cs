@@ -8,7 +8,18 @@ namespace Ecommerce.Domain.Orders;
 // each product gets its stock back, and the coupon gets its redemption back.
 public static class OrderCancellationService
 {
+    // By the customer whose order it is.
     public static Result Cancel(Order order, IReadOnlyDictionary<ProductId, Product> products, Coupon? coupon, DateTime utcNow)
+    {
+        return Undo(order, products, coupon, order.Cancel, utcNow);
+    }
+
+    public static Result CancelAsAdmin(Order order, IReadOnlyDictionary<ProductId, Product> products, Coupon? coupon, DateTime utcNow)
+    {
+        return Undo(order, products, coupon, order.CancelAsAdmin, utcNow);
+    }
+
+    private static Result Undo(Order order, IReadOnlyDictionary<ProductId, Product> products, Coupon? coupon, Func<DateTime, Result> cancel, DateTime utcNow)
     {
         if (order.CouponId != coupon?.Id)
         {
@@ -21,7 +32,7 @@ public static class OrderCancellationService
             return Result.Success();
         }
 
-        Result cancelResult = order.Cancel(utcNow);
+        Result cancelResult = cancel(utcNow);
 
         if (cancelResult.IsFailure)
         {

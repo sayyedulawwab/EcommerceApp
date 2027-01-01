@@ -80,6 +80,10 @@ internal sealed class OrderConfiguration : IEntityTypeConfiguration<Order>
         });
 
         builder.Property(order => order.CreatedOnUtc);
+        builder.Property(order => order.PaidOnUtc);
+        builder.Property(order => order.PackedOnUtc);
+        builder.Property(order => order.ShippedOnUtc);
+        builder.Property(order => order.DeliveredOnUtc);
         builder.Property(order => order.CancelledOnUtc);
 
         builder.HasOne<User>()
