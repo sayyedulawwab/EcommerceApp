@@ -1,6 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
-using Ecommerce.Application.Orders.SearchOrders;
+using Ecommerce.Application.Orders;
 using Ecommerce.Domain.Categories;
 using Ecommerce.Domain.Coupons;
 using Ecommerce.Domain.Orders;

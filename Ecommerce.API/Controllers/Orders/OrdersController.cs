@@ -1,9 +1,12 @@
 ﻿using Asp.Versioning;
 using Ecommerce.API.Extensions;
 using Ecommerce.API.Infrastructure;
+using Ecommerce.Application.Abstractions.Auth;
 using Ecommerce.Application.Abstractions.Messaging;
 using Ecommerce.Application.Abstractions.Paging;
+using Ecommerce.Application.Orders;
 using Ecommerce.Application.Orders.CancelOrder;
+using Ecommerce.Application.Orders.GetOrderById;
 using Ecommerce.Application.Orders.GetOrderQuote;
 using Ecommerce.Application.Orders.PlaceOrder;
 using Ecommerce.Application.Orders.SearchOrders;
@@ -152,6 +155,33 @@ public class OrdersController() : ControllerBase
         var query = new SearchOrdersQuery(userId, request.Status, request.From?.UtcDateTime, request.To?.UtcDateTime, request.Page, request.PageSize, request.SortColumn, request.SortOrder);
 
         Result<PagedList<OrderResponse>> result = await handler.HandleAsync(query, cancellationToken);
+
+        if (result.IsFailure)
+        {
+            return result.Error.ToActionResult();
+        }
+
+        return Ok(result.Value);
+    }
+
+    [MapToApiVersion(1)]
+    [HttpGet("{id:guid}")]
+    [ProducesResponseType(typeof(OrderResponse), StatusCodes.Status200OK, "application/json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status401Unauthorized, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status404NotFound, "application/problem+json")]
+    public async Task<IActionResult> GetOrder(Guid id, IQueryHandler<GetOrderByIdQuery, OrderResponse> handler, CancellationToken cancellationToken)
+    {
+        Claim? userIdClaim = User?.FindFirst(ClaimTypes.NameIdentifier);
+        if (userIdClaim == null || string.IsNullOrEmpty(userIdClaim.Value))
+        {
+            return RequestErrors.Unauthenticated.ToActionResult();
+        }
+        var userId = Guid.Parse(userIdClaim.Value);
+
+        var query = new GetOrderByIdQuery(userId, User!.IsInRole(Roles.Admin), id);
+
+        Result<OrderResponse> result = await handler.HandleAsync(query, cancellationToken);
 
         if (result.IsFailure)
         {

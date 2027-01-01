@@ -228,6 +228,8 @@ POST /api/v1/categories
 | POST   | `/api/v1/orders` 🔒 | Place an order for the signed-in user    |
 | POST   | `/api/v1/orders/quote` | What a cart costs in a market; changes nothing |
 | POST   | `/api/v1/orders/{id}/cancel` 🔒 | Cancel a placed order: stock and the coupon use are given back |
+| GET    | `/api/v1/orders/{id}` 🔒 | Get one of the signed-in user's orders; an admin gets any order |
+| GET    | `/api/v1/admin/orders` 🛡️ | Search all customers' orders           |
 | POST   | `/api/v1/admin/orders/{id}/pack` 🛡️ | Mark a placed order packed |
 | POST   | `/api/v1/admin/orders/{id}/ship` 🛡️ | Mark a packed order shipped |
 | POST   | `/api/v1/admin/orders/{id}/deliver` 🛡️ | Mark a shipped order delivered, recording the cash of a cash order |
@@ -267,7 +269,7 @@ POST /api/v1/orders
 - A product with no price in the market is 400 `Product.NotSoldInMarket`. Not enough stock is 409. The same product sent twice is added up, and an order holds at most 100 items.
 - A coupon takes a percentage off the products, not the delivery fee, is valid for a period, and can be used a limited number of times. Development seeds `WELCOME10` and `FLASH25`.
 
-`GET /api/v1/orders` also returns each order's `market`, `paymentMethod`, `deliveryFee` and `address`. `totalPriceAmount` is the products minus the discount plus the delivery fee. An order placed before orders had an address has `address: null`, cash on delivery, no fee, and the market of its currency.
+`GET /api/v1/orders`, `GET /api/v1/orders/{id}` and `GET /api/v1/admin/orders` return an order in the same shape, with its `userId`, `market`, `paymentMethod`, `deliveryFee` and `address`. Another customer's order is 404 `Order.NotFound`, like one that doesn't exist. `totalPriceAmount` is the products minus the discount plus the delivery fee. An order placed before orders had an address has `address: null`, cash on delivery, no fee, and the market of its currency.
 
 The quote says what a cart costs before it is ordered. It takes no stock and counts no coupon use, so it needs only the `X-CSRF: 1` header, and a signed-in user when it has a `couponCode` (401 otherwise):
 
@@ -308,6 +310,8 @@ Delivering a cash-on-delivery order records the cash collected: the order gets `
 **Changed for clients:** the statuses `StockConfirmed` and `Paid`, which no order ever had, are gone; a paid order is one with `paidOnUtc`.
 
 Order search query parameters, all optional: `status` (`Placed`, `Packed`, `Shipped`, `Delivered` or `Cancelled`), `from` and `to` (ISO 8601 with an offset, filtering on the order date), `page` (default 1), `pageSize` (default 10, at most 100), `sortColumn` (`CreatedOnUtc` or `TotalPrice`) and `sortOrder` (`asc` or `desc`, default `desc`). The result is paged like the product search.
+
+`GET /api/v1/admin/orders` lists all customers' orders, newest first. Its query parameters, all optional and combined with each other: `status` as above; `paid` (`true` for orders with `paidOnUtc`, `false` for those without); `needsAttention` (`true` for orders with at least one `NeedsAttention` payment, `false` for those with none); `page` and `pageSize` as above.
 
 ### Coupons
 

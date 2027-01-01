@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Ecommerce.API.Controllers.Orders;
-using Ecommerce.Application.Orders.SearchOrders;
+using Ecommerce.Application.Orders;
 using Ecommerce.Domain.Categories;
 using Ecommerce.Domain.Products;
 using Ecommerce.Domain.Shared;

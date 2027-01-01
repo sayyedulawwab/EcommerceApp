@@ -1,7 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using Ecommerce.API.Infrastructure;
-using Ecommerce.Application.Orders.SearchOrders;
+using Ecommerce.Application.Orders;
 using Ecommerce.Domain.Orders;
 using Ecommerce.IntegrationTests.Helpers;
 using Ecommerce.IntegrationTests.Infrastructure;

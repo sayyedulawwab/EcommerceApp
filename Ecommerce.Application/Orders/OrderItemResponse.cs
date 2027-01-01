@@ -1,4 +1,4 @@
-﻿namespace Ecommerce.Application.Orders.SearchOrders;
+﻿namespace Ecommerce.Application.Orders;
 
 public sealed class OrderItemResponse
 {

@@ -17,6 +17,8 @@ Exceptions/    ConcurrencyException
   {Entity}Response.cs            shared response at module root
   ProductSpecificationItem.cs    input shared by add and edit, with its validator and list rules (Products)
   ProductImageFiles.cs           deletes picture files and logs the ones it can't (Products)
+  OrderResponseData.cs           loads and maps OrderResponse for every order read (Orders)
+  OrderStatusRules.cs            the status filter rule of the two order lists (Orders)
   {Verb}{Entity}/                one folder per operation
     {Verb}{Entity}Command.cs | {Name}Query.cs
     {...}Handler.cs
@@ -210,7 +212,7 @@ internal sealed class GetCategoryByIdQueryHandler(IApplicationDbContext dbContex
 }
 ```
 
-- Use `AsNoTracking()` on reads that don't change anything, and `Include` for the children the response needs (`SearchOrdersQueryHandler`).
+- Use `AsNoTracking()` on reads that don't change anything, and `Include` for the children the response needs (`OrderResponseData`).
 - Load many entities by ID in one query (`Where(p => ids.Contains(p.Id))`), never one query per item in a loop (`PlaceOrderCommandHandler`).
 
 ### Responses
@@ -231,7 +233,7 @@ public sealed class ProductResponse
 - `public sealed class` with `{ get; init; }` properties. The one exception is the tiny `sealed record AccessTokenResponse(string AccessToken)`.
 - **Flatten value objects to primitives**: IDs as `Guid` (`x.Id.Value`), wrapped strings via `.Value`, `Money` as `{Prop}Amount` + `{Prop}Currency` (`UnitPrice.Currency.Code`), `ProductPrices` as `PriceBdt` + `PriceUsd` (both `null` when the product has no price), enums via `.ToString()`.
 - Child collections are nested response lists initialized to `[]`.
-- **Map inline in the handler** with object initializers and LINQ `Select`. Never return domain entities, and don't add mapper classes or AutoMapper.
+- **Map inline in the handler** with object initializers and LINQ `Select`. Never return domain entities, and don't add mapper classes or AutoMapper. When several queries return the same response, its loading and mapping move together to a static class at the module root (`OrderResponseData`).
 
 ### Query repositories (hand-written SQL with Dapper)
 

@@ -59,8 +59,8 @@ Each module uses the same name in every layer (plural folders in Domain, Applica
 | ------------ | --------------------- | -------------------------------------------------------- |
 | `Categories` | `Category`            | Add, Edit, Delete, GetCategories, GetCategoryById        |
 | `Products`   | `Product`, `ProductImage` | Add, Edit, Delete, GetProductById (with specifications, pictures and reviews), SearchProduct (Dapper, paged, cached except keyword and specification searches, trigram-indexed keyword), GetProductFilters (a category's specification values with counts; Dapper, cached), AddProductImage, DeleteProductImage, GetProductImage |
-| `Orders`     | `Order` → `OrderItem` | PlaceOrder (optional coupon), GetOrderQuote (what a cart costs in a market; anonymous without a coupon; changes nothing), CancelOrder, SearchOrders (the user's own; paged, sorted, filtered); for admins (`AdminOrdersController`) PackOrder, ShipOrder, DeliverOrder, CancelOrderAsAdmin |
-| `Payments`   | `Payment`             | No operation of its own yet: DeliverOrder records a cash order's payment through `OrderDeliveryService`, and SearchOrders returns each order's payments |
+| `Orders`     | `Order` → `OrderItem` | PlaceOrder (optional coupon), GetOrderQuote (what a cart costs in a market; anonymous without a coupon; changes nothing), CancelOrder, SearchOrders (the user's own; paged, sorted, filtered), GetOrderById (the user's own, or any for an admin); for admins (`AdminOrdersController`) SearchOrdersAsAdmin (all customers'; paged, newest first, filtered), PackOrder, ShipOrder, DeliverOrder, CancelOrderAsAdmin |
+| `Payments`   | `Payment`             | No operation of its own yet: DeliverOrder records a cash order's payment through `OrderDeliveryService`, and the order reads return each order's payments |
 | `Coupons`    | `Coupon`              | Add, Edit, Delete, GetCoupons (admins only)               |
 | `Reviews`    | `Review`              | AddReview                                                |
 | `Users`      | `User`, `RefreshToken` | Register (command), Login (command → access + refresh token), Refresh, Logout (exposed via `AuthController`), GetCurrentUser (`UsersController`) |
@@ -87,7 +87,7 @@ Each module uses the same name in every layer (plural folders in Domain, Applica
 | DB tables / columns   | snake_case plural tables, snake_case columns (automatic)                                  | `order_items.created_on_utc`              |
 | Timestamps            | `CreatedOnUtc` (`DateTime`), `UpdatedOnUtc` (`DateTime?`)                                  |                                           |
 
-Each Command/Query record, Handler and Validator gets **its own file** in the feature folder. A response shared by several features lives at the module root (`Application/Categories/CategoryResponse.cs`). A response used by one feature lives in that feature folder (`Application/Orders/GetAllOrders/OrderResponse.cs`).
+Each Command/Query record, Handler and Validator gets **its own file** in the feature folder. A response shared by several features lives at the module root (`Application/Categories/CategoryResponse.cs`). A response used by one feature lives in that feature folder (`Application/Orders/PlaceOrder/PlacedOrderResponse.cs`).
 
 ## Code Style (enforced at build: warnings are errors)
 

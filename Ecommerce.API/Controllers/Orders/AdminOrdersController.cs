@@ -3,9 +3,12 @@ using Ecommerce.API.Extensions;
 using Ecommerce.API.Infrastructure;
 using Ecommerce.Application.Abstractions.Auth;
 using Ecommerce.Application.Abstractions.Messaging;
+using Ecommerce.Application.Abstractions.Paging;
+using Ecommerce.Application.Orders;
 using Ecommerce.Application.Orders.CancelOrderAsAdmin;
 using Ecommerce.Application.Orders.DeliverOrder;
 using Ecommerce.Application.Orders.PackOrder;
+using Ecommerce.Application.Orders.SearchOrdersAsAdmin;
 using Ecommerce.Application.Orders.ShipOrder;
 using Ecommerce.Domain.Abstractions;
 using Microsoft.AspNetCore.Authorization;
@@ -19,6 +22,26 @@ namespace Ecommerce.API.Controllers.Orders;
 [Authorize(Roles = Roles.Admin)]
 public class AdminOrdersController() : ControllerBase
 {
+    [MapToApiVersion(1)]
+    [HttpGet]
+    [ProducesResponseType(typeof(PagedList<OrderResponse>), StatusCodes.Status200OK, "application/json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status401Unauthorized, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status403Forbidden, "application/problem+json")]
+    public async Task<IActionResult> SearchOrders([FromQuery] SearchOrdersAsAdminRequest request, IQueryHandler<SearchOrdersAsAdminQuery, PagedList<OrderResponse>> handler, CancellationToken cancellationToken)
+    {
+        var query = new SearchOrdersAsAdminQuery(request.Status, request.Paid, request.NeedsAttention, request.Page, request.PageSize);
+
+        Result<PagedList<OrderResponse>> result = await handler.HandleAsync(query, cancellationToken);
+
+        if (result.IsFailure)
+        {
+            return result.Error.ToActionResult();
+        }
+
+        return Ok(result.Value);
+    }
+
     [MapToApiVersion(1)]
     [HttpPost("{id:guid}/pack")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
