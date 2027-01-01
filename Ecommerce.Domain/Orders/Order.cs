@@ -40,9 +40,7 @@ public sealed class Order : AggregateRoot<OrderId>
     public DateTime CreatedOnUtc { get; private set; }
     public DateTime? UpdatedOnUtc { get; private set; }
     // Null until the money has been received.
-#pragma warning disable S1144 // Only EF Core sets it until a payment can be recorded.
     public DateTime? PaidOnUtc { get; private set; }
-#pragma warning restore S1144
     public DateTime? PackedOnUtc { get; private set; }
     public DateTime? ShippedOnUtc { get; private set; }
     public DateTime? DeliveredOnUtc { get; private set; }
@@ -127,7 +125,8 @@ public sealed class Order : AggregateRoot<OrderId>
         return Result.Success();
     }
 
-    public Result Deliver(DateTime utcNow)
+    // Internal so an order is only delivered through OrderDeliveryService, which also records the cash.
+    internal Result Deliver(DateTime utcNow)
     {
         if (Status == OrderStatus.Delivered)
         {
@@ -143,6 +142,13 @@ public sealed class Order : AggregateRoot<OrderId>
         DeliveredOnUtc = utcNow;
 
         return Result.Success();
+    }
+
+    // Internal so an order is only marked paid together with the payment that paid it.
+    internal void MarkPaid(DateTime utcNow)
+    {
+        PaidOnUtc = utcNow;
+        UpdatedOnUtc = utcNow;
     }
 
     // Cancelling is internal so an order is only cancelled through OrderCancellationService, which also gives back

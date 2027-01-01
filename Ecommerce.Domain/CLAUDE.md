@@ -12,7 +12,7 @@ Shared/         Money, Currency, Market (cross-aggregate value objects)
                 Events/{Entity}CreatedDomainEvent.cs
 ```
 
-Modules: `Categories`, `Coupons`, `Products`, `Orders`, `Reviews`, `Users`.
+Modules: `Categories`, `Coupons`, `Products`, `Orders`, `Payments`, `Reviews`, `Users`.
 
 ---
 
@@ -73,7 +73,7 @@ Rules:
 - **Timestamps:** `CreatedOnUtc` (`DateTime`) is set by `Create`. `UpdatedOnUtc` (`DateTime?`) is set by `Update`. Both are **passed in by the caller** (from `TimeProvider`); the domain never reads the clock.
 - **`static Create(...)`** takes value objects plus `createdOnUtc`, generates the id with `{Entity}Id.New()`, raises `{Entity}CreatedDomainEvent`, and returns the entity. When the entity has rules beyond its value objects, `Create` returns `Result<{Entity}>` instead (`Product.Create` rejects a negative quantity with `ProductErrors.InvalidQuantity`; the price rules are in the `ProductPrices` value object). It also rejects more than 20 specifications, and the same specification name twice ignoring case.
 - **`static Update({Entity} entity, ...)`** is the established pattern here. It takes the entity plus the mutable fields and `updatedOnUtc`, mutates the entity, and returns it (handlers reassign: `category = Category.Update(category, ...)`). `Product.Update` checks the same rules as `Product.Create` and returns `Result`, changing nothing on failure. `Product.Update` also takes `expectedQuantity`, the stock the caller saw, and returns `ProductErrors.StockChanged` when the product has another number. No `Update` touches `Id` or `CreatedOnUtc`. Match this shape for new entities.
-- **Reference other aggregates by ID** (`Product.CategoryId`, `Review.ProductId`, `Review.UserId`, `Order.UserId`). The one exception is `OrderItem.Product`, a navigation used for order responses. The price is copied into `OrderItem.UnitPrice` when the line is created, so a later price change doesn't change past orders. It is the price in the order's market (`ProductPrices.PriceIn(market)`).
+- **Reference other aggregates by ID** (`Product.CategoryId`, `Review.ProductId`, `Review.UserId`, `Order.UserId`, `Payment.OrderId`). The one exception is `OrderItem.Product`, a navigation used for order responses. The price is copied into `OrderItem.UnitPrice` when the line is created, so a later price change doesn't change past orders. It is the price in the order's market (`ProductPrices.PriceIn(market)`).
 - Factories may take a related aggregate when they need data from it (`Review.Create(Product product, ...)` stores `product.Id`).
 - `ProductImage` is an aggregate of its own, not a child of `Product`, so adding one doesn't write the product's row. `ProductImage.Create` takes the product's other pictures and enforces the limit and the order. It raises no event.
 
@@ -84,8 +84,9 @@ Rules:
 - Children are added **only through the aggregate**: `Order.Create(userId, quote, checkout, couponId, utcNow)` makes an `OrderItem` for each line of the quote and takes `TotalPrice`, `Discount` and `DeliveryFee` from it, adding nothing up itself.
 - **Invariant violations return `Result.Failure({Entity}Errors.X)`** (`OrderErrors.TotalChanged`, `OrderErrors.CannotCancel`); callers propagate the error. Don't throw for expected business failures.
 - Children are exposed read-only: `public IReadOnlyList<OrderItem> OrderItems => _orderItems;` over a `private readonly List<OrderItem> _orderItems`, which EF Core maps by convention. Only `Create` adds to it.
-- Methods that must only run inside a domain service are `internal` (`Order.Create`, `Order.Cancel`, `Order.CancelAsAdmin`), so a handler can't place or cancel an order without moving its stock and coupon use.
-- `Order.Pack`, `Ship` and `Deliver` change only the order, so they are public. Each moves it one step (`Placed` → `Packed` → `Shipped` → `Delivered`); the step it is already on succeeds and changes nothing.
+- Methods that must only run inside a domain service are `internal` (`Order.Create`, `Order.Cancel`, `Order.CancelAsAdmin`, `Order.Deliver`, `Order.MarkPaid`, `Payment.CashReceived`), so a handler can't place or cancel an order without moving its stock and coupon use, deliver one without recording its cash, or mark one paid without a payment.
+- `Order.Pack` and `Ship` change only the order, so they are public. Like `Deliver`, each moves it one step (`Placed` → `Packed` → `Shipped` → `Delivered`); the step it is already on succeeds and changes nothing.
+- `Payment` is an aggregate of its own, not a child of `Order`, because an online order can have several attempts.
 - Child entities are also `sealed`, extend `Entity<{Child}Id>`, and have their own static `Create`.
 
 ### Domain services
@@ -94,6 +95,7 @@ A rule goes in a domain service in the module folder, not in an aggregate and no
 
 - `Orders/OrderPlacementService.Place(userId, items, products, coupon, checkout, utcNow)` calculates the quote, turns its first problem into an error, compares the total with the one the customer was shown, then removes stock with `product.RemoveStock`, redeems the coupon and creates the order, returning `Result<Order>`. Everything is checked before anything changes.
 - `Orders/OrderCancellationService.Cancel(order, products, coupon, utcNow)` cancels a placed order, gives each product its stock back and releases the coupon's redemption. `CancelAsAdmin` also takes a packed or shipped one. Neither cancels a paid order.
+- `Orders/OrderDeliveryService.Deliver(order, utcNow)` delivers a shipped order. For a cash order it also marks the order paid and returns the `Payment` to save; otherwise, and when the order is already delivered, it returns `null`. A payment that pays an order marks it paid in the same save: both write the order's row, so a payment and a cancellation can't both win.
 - `Orders/OrderQuoteCalculator.Calculate(...)` says what a set of products costs in a market: lines, subtotal, discount, delivery fee, total and problems (`OrderQuote`). It changes nothing and returns no `Result`: what can't be ordered is a problem in the quote. It is the one place these amounts are added up: the quote and placing an order both use it.
 
 - A service with no dependencies is a `static class` with static methods (the analyzers require it, CA1822/S2325). Make it an instance class only when it depends on something, such as an interface declared in the Domain.

@@ -44,6 +44,52 @@ public sealed class AdminOrderStepTests
         Assert.Null(order.CancelledOnUtc);
     }
 
+    [Fact]
+    public async Task Deliver_ShouldRecordTheCashOnce_WhenACashOrderIsDeliveredTwice()
+    {
+        // Arrange
+        PlacedOrder placed = await PlacedOrder.CreateAsync(_factory);
+        using HttpClient admin = _factory.CreateAdminClient();
+        using HttpClient customer = _factory.CreateClientForUser(placed.Customer.Id.Value);
+        await AdminOrderData.MoveAsync(admin, placed.Id, "pack", "ship");
+        Assert.Empty(await placed.PaymentsAsync(_factory));
+
+        // Act
+        await AdminOrderData.MoveAsync(admin, placed.Id, "deliver", "deliver");
+
+        // Assert
+        Order order = await placed.LoadAsync(_factory);
+        Assert.Equal(order.DeliveredOnUtc, order.PaidOnUtc);
+        PagedResponse<OrderResponse>? page = await customer.GetFromJsonAsync<PagedResponse<OrderResponse>>(
+            "/api/v1/orders", TestContext.Current.CancellationToken);
+        OrderResponse listed = Assert.Single(page!.Items);
+        Assert.NotNull(listed.PaidOnUtc);
+        OrderPaymentResponse payment = Assert.Single(listed.Payments);
+        Assert.Equal(Assert.Single(await placed.PaymentsAsync(_factory)).Id.Value, payment.Id);
+        Assert.Equal("Succeeded", payment.Status);
+        Assert.Null(payment.Reason);
+        Assert.Equal(listed.TotalPriceAmount, payment.Amount);
+        Assert.Equal("BDT", payment.Currency);
+        Assert.Equal(listed.PaidOnUtc, payment.CreatedOnUtc);
+    }
+
+    [Fact]
+    public async Task Deliver_ShouldRecordNoCash_WhenTheOrderWasPaidOnline()
+    {
+        // Arrange: no market offers online payment yet, so the order is made a paid online one afterwards.
+        PlacedOrder placed = await PlacedOrder.CreateAsync(_factory);
+        await PlacedOrder.UpdateAsync(_factory, "UPDATE orders SET payment_method = 2, paid_on_utc = now()");
+        using HttpClient admin = _factory.CreateAdminClient();
+        DateTime? paidOnUtc = (await placed.LoadAsync(_factory)).PaidOnUtc;
+
+        // Act
+        await AdminOrderData.MoveAsync(admin, placed.Id, "pack", "ship", "deliver");
+
+        // Assert
+        Assert.Equal(paidOnUtc, (await placed.LoadAsync(_factory)).PaidOnUtc);
+        Assert.Empty(await placed.PaymentsAsync(_factory));
+    }
+
     [Theory]
     [InlineData("pack")]
     [InlineData("pack", "ship")]

@@ -22,4 +22,6 @@ public sealed class OrderResponse
     public DateTime? ShippedOnUtc { get; init; }
     public DateTime? DeliveredOnUtc { get; init; }
     public DateTime? CancelledOnUtc { get; init; }
+    // Oldest first. A cash order has none until it is delivered.
+    public List<OrderPaymentResponse> Payments { get; init; } = [];
 }

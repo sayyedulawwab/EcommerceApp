@@ -1,6 +1,6 @@
 # EcommerceApp — Codebase & Conventions Guide
 
-Ecommerce REST API (products, categories, orders, reviews, users/auth). This file and the per-project `CLAUDE.md` files are the source of truth for architecture, naming, and testing conventions.
+Ecommerce REST API (products, categories, orders, payments, reviews, users/auth). This file and the per-project `CLAUDE.md` files are the source of truth for architecture, naming, and testing conventions.
 
 **New code must match existing patterns exactly. Do not introduce new abstractions or libraries.** In particular:
 

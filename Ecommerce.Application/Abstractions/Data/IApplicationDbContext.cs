@@ -1,6 +1,7 @@
 ﻿using Ecommerce.Domain.Categories;
 using Ecommerce.Domain.Coupons;
 using Ecommerce.Domain.Orders;
+using Ecommerce.Domain.Payments;
 using Ecommerce.Domain.Products;
 using Ecommerce.Domain.Reviews;
 using Ecommerce.Domain.Users;
@@ -17,6 +18,7 @@ public interface IApplicationDbContext
     DbSet<Product> Products { get; }
     DbSet<ProductImage> ProductImages { get; }
     DbSet<Order> Orders { get; }
+    DbSet<Payment> Payments { get; }
     DbSet<Review> Reviews { get; }
     DbSet<User> Users { get; }
     DbSet<RefreshToken> RefreshTokens { get; }

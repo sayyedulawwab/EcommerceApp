@@ -54,6 +54,7 @@ public sealed class OrderStepRaceTests
         Order order = await placed.LoadAsync(_factory);
         Assert.Equal(afterTheFirst!.Status, order.Status);
         Assert.Equal(afterTheFirst.UpdatedOnUtc, order.UpdatedOnUtc);
+        Assert.Equal(steps[^1] == "deliver" ? 1 : 0, (await placed.PaymentsAsync(_factory)).Count);
     }
 
     [Theory]
@@ -100,6 +101,7 @@ public sealed class OrderStepRaceTests
         Assert.Equal(OrderStatus.Cancelled, order.Status);
         Assert.Null(order.DeliveredOnUtc);
         Assert.Null(order.PaidOnUtc);
+        Assert.Empty(await placed.PaymentsAsync(_factory));
         Assert.Equal(10, await placed.StockAsync(_factory));
     }
 
@@ -123,6 +125,8 @@ public sealed class OrderStepRaceTests
         Order order = await placed.LoadAsync(_factory);
         Assert.Equal(OrderStatus.Delivered, order.Status);
         Assert.Null(order.CancelledOnUtc);
+        Assert.NotNull(order.PaidOnUtc);
+        Assert.Single(await placed.PaymentsAsync(_factory));
         Assert.Equal(7, await placed.StockAsync(_factory));
         Assert.Equal(1, await PlacedOrder.CouponUsesAsync(_factory));
     }

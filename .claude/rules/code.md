@@ -60,6 +60,7 @@ Each module uses the same name in every layer (plural folders in Domain, Applica
 | `Categories` | `Category`            | Add, Edit, Delete, GetCategories, GetCategoryById        |
 | `Products`   | `Product`, `ProductImage` | Add, Edit, Delete, GetProductById (with specifications, pictures and reviews), SearchProduct (Dapper, paged, cached except keyword and specification searches, trigram-indexed keyword), GetProductFilters (a category's specification values with counts; Dapper, cached), AddProductImage, DeleteProductImage, GetProductImage |
 | `Orders`     | `Order` → `OrderItem` | PlaceOrder (optional coupon), GetOrderQuote (what a cart costs in a market; anonymous without a coupon; changes nothing), CancelOrder, SearchOrders (the user's own; paged, sorted, filtered); for admins (`AdminOrdersController`) PackOrder, ShipOrder, DeliverOrder, CancelOrderAsAdmin |
+| `Payments`   | `Payment`             | No operation of its own yet: DeliverOrder records a cash order's payment through `OrderDeliveryService`, and SearchOrders returns each order's payments |
 | `Coupons`    | `Coupon`              | Add, Edit, Delete, GetCoupons (admins only)               |
 | `Reviews`    | `Review`              | AddReview                                                |
 | `Users`      | `User`, `RefreshToken` | Register (command), Login (command → access + refresh token), Refresh, Logout (exposed via `AuthController`), GetCurrentUser (`UsersController`) |

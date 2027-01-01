@@ -177,7 +177,7 @@ public class OrderStatusStepTests
 
         if (status == OrderStatus.Delivered)
         {
-            Assert.True(order.Deliver(PlacedOnUtc).IsSuccess);
+            Assert.True(OrderDeliveryService.Deliver(order, PlacedOnUtc).IsSuccess);
         }
 
         return (order, keyboard);
@@ -189,7 +189,7 @@ public class OrderStatusStepTests
         {
             OrderStatus.Packed => order.Pack(LaterUtc),
             OrderStatus.Shipped => order.Ship(LaterUtc),
-            OrderStatus.Delivered => order.Deliver(LaterUtc),
+            OrderStatus.Delivered => OrderDeliveryService.Deliver(order, LaterUtc),
             _ => throw new ArgumentOutOfRangeException(nameof(to), to, null),
         };
     }
@@ -223,7 +223,7 @@ public class OrderStatusStepTests
         }
     }
 
-    // Only a payment gateway will mark an online order paid before it is delivered, so the test sets it itself.
+    // Only a payment gateway will mark an online order paid, so the test sets it itself.
     private static void MarkPaid(Order order)
     {
         Set(order, nameof(Order.PaidOnUtc), PlacedOnUtc);

@@ -110,6 +110,41 @@ public sealed class SearchOrdersTests
         Assert.Equal("Bangladesh", old.Market);
     }
 
+    [Fact]
+    public async Task SearchOrders_ShouldReturnEachOrdersOwnPaymentsOldestFirst()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        User user = UserData.Create();
+        Category category = CategoryData.Create();
+        Product keyboard = ProductData.CreateProduct(category.Id, 100m, "BDT");
+
+        await SeedAsync(user, category, keyboard);
+
+        using HttpClient client = _factory.CreateClientForUser(user.Id.Value);
+
+        Guid attempted = await OrderData.PlaceAsync(client, keyboard, 1);
+        Guid untouched = await OrderData.PlaceAsync(client, keyboard, 1);
+
+        // Nothing records an online payment yet, so two attempts are written here: the later one first.
+        await _factory.ExecuteScopeAsync(sp => sp.GetRequiredService<ApplicationDbContext>().Database.ExecuteSqlAsync(
+            $"""
+            INSERT INTO payments (id, order_id, method, status, attention_reason, amount, currency, created_on_utc)
+            VALUES (uuidv7(), {attempted}, 2, 5, 4, 200, 'BDT', '2026-01-02Z'),
+                   (uuidv7(), {attempted}, 2, 3, NULL, 200, 'BDT', '2026-01-01Z')
+            """));
+
+        // Act
+        PagedResponse<OrderResponse>? page = await client.GetFromJsonAsync<PagedResponse<OrderResponse>>("/api/v1/orders", TestContext.Current.CancellationToken);
+
+        // Assert
+        List<OrderPaymentResponse> payments = page!.Items.Single(order => order.Id == attempted).Payments;
+        Assert.Equal(["Failed", "NeedsAttention"], payments.Select(payment => payment.Status));
+        Assert.Equal([null, "RiskHold"], payments.Select(payment => payment.Reason));
+        Assert.Empty(page.Items.Single(order => order.Id == untouched).Payments);
+    }
+
     private static async Task<OrderResponse> SingleListedOrderAsync(HttpClient client)
     {
         PagedResponse<OrderResponse>? page = await client.GetFromJsonAsync<PagedResponse<OrderResponse>>("/api/v1/orders", TestContext.Current.CancellationToken);

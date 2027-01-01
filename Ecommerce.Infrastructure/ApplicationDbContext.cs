@@ -4,6 +4,7 @@ using Ecommerce.Domain.Abstractions;
 using Ecommerce.Domain.Categories;
 using Ecommerce.Domain.Coupons;
 using Ecommerce.Domain.Orders;
+using Ecommerce.Domain.Payments;
 using Ecommerce.Domain.Products;
 using Ecommerce.Domain.Reviews;
 using Ecommerce.Domain.Users;
@@ -21,6 +22,7 @@ public sealed class ApplicationDbContext(DbContextOptions options, IDomainEvents
     public DbSet<Product> Products => Set<Product>();
     public DbSet<ProductImage> ProductImages => Set<ProductImage>();
     public DbSet<Order> Orders => Set<Order>();
+    public DbSet<Payment> Payments => Set<Payment>();
     public DbSet<Review> Reviews => Set<Review>();
     public DbSet<User> Users => Set<User>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();

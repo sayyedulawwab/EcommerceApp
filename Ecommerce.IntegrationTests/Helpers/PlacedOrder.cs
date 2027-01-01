@@ -1,6 +1,7 @@
 using Ecommerce.Domain.Categories;
 using Ecommerce.Domain.Coupons;
 using Ecommerce.Domain.Orders;
+using Ecommerce.Domain.Payments;
 using Ecommerce.Domain.Products;
 using Ecommerce.Domain.Users;
 using Ecommerce.Infrastructure;
@@ -41,6 +42,14 @@ internal sealed record PlacedOrder(Guid Id, User Customer, Product Keyboard)
 
         return factory.ExecuteScopeAsync(sp =>
             sp.GetRequiredService<ApplicationDbContext>().Set<Order>().AsNoTracking().SingleAsync(order => order.Id == id));
+    }
+
+    public Task<List<Payment>> PaymentsAsync(IntegrationTestFactory factory)
+    {
+        var id = new OrderId(Id);
+
+        return factory.ExecuteScopeAsync(sp =>
+            sp.GetRequiredService<ApplicationDbContext>().Set<Payment>().AsNoTracking().Where(payment => payment.OrderId == id).ToListAsync());
     }
 
     public Task<int> StockAsync(IntegrationTestFactory factory)

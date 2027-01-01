@@ -4,6 +4,7 @@ using Ecommerce.Application.Abstractions.Messaging;
 using Ecommerce.Application.Abstractions.Paging;
 using Ecommerce.Domain.Abstractions;
 using Ecommerce.Domain.Orders;
+using Ecommerce.Domain.Payments;
 using Ecommerce.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 
@@ -53,6 +54,17 @@ internal sealed class SearchOrdersQueryHandler(IApplicationDbContext dbContext)
             .ThenInclude(orderItem => orderItem.Product)
             .ToListAsync(cancellationToken);
 
+        // One query for the whole page.
+        var orderIds = orders.Select(order => order.Id).ToList();
+
+        ILookup<OrderId, Payment> payments = (await dbContext.Payments
+                .AsNoTracking()
+                .Where(payment => orderIds.Contains(payment.OrderId))
+                .OrderBy(payment => payment.CreatedOnUtc)
+                .ThenBy(payment => payment.Id)
+                .ToListAsync(cancellationToken))
+            .ToLookup(payment => payment.OrderId);
+
         IEnumerable<OrderResponse> items = orders.Select(order => new OrderResponse
         {
             Id = order.Id.Value,
@@ -91,7 +103,16 @@ internal sealed class SearchOrdersQueryHandler(IApplicationDbContext dbContext)
             PackedOnUtc = order.PackedOnUtc,
             ShippedOnUtc = order.ShippedOnUtc,
             DeliveredOnUtc = order.DeliveredOnUtc,
-            CancelledOnUtc = order.CancelledOnUtc
+            CancelledOnUtc = order.CancelledOnUtc,
+            Payments = payments[order.Id].Select(payment => new OrderPaymentResponse
+            {
+                Id = payment.Id.Value,
+                Status = payment.Status.ToString(),
+                Reason = payment.AttentionReason?.ToString(),
+                Amount = payment.Amount.Amount,
+                Currency = payment.Amount.Currency.Code,
+                CreatedOnUtc = payment.CreatedOnUtc
+            }).ToList()
         });
 
         return PagedList<OrderResponse>.Create(items.ToList(), request.Page, request.PageSize, totalCount);
