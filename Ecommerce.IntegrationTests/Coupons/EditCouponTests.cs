@@ -30,7 +30,7 @@ public sealed class EditCouponTests
 
         User user = UserData.Create();
         Category category = CategoryData.Create();
-        Product keyboard = ProductData.CreateProduct(category.Id, 100m);
+        Product keyboard = ProductData.CreateProduct(category.Id, 100m, "BDT");
         Coupon coupon = CouponData.Create(maxRedemptions: 5);
 
         await _factory.ExecuteScopeAsync(async sp =>

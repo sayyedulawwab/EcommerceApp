@@ -1,6 +1,5 @@
 using System.Net;
 using System.Net.Http.Json;
-using Ecommerce.API.Controllers.Orders;
 using Ecommerce.API.Controllers.Products;
 using Ecommerce.Domain.Categories;
 using Ecommerce.Domain.Products;
@@ -140,7 +139,7 @@ public sealed class EditProductStockRaceTests
     {
         User user = UserData.Create();
         Category category = CategoryData.Create();
-        Product keyboard = ProductData.CreateProduct(category.Id, 100m);
+        Product keyboard = ProductData.CreateProduct(category.Id, 100m, "BDT");
 
         await _factory.ExecuteScopeAsync(async sp =>
         {
@@ -159,8 +158,8 @@ public sealed class EditProductStockRaceTests
         {
             Name = "Wireless Keyboard",
             Description = "Low-profile wireless keyboard",
-            PriceBdt = null,
-            PriceUsd = 120m,
+            PriceBdt = 120m,
+            PriceUsd = null,
             Quantity = 20,
             ExpectedQuantity = 10,
             CategoryId = categoryId.Value
@@ -169,7 +168,7 @@ public sealed class EditProductStockRaceTests
 
     private static Task<HttpResponseMessage> PlaceOrderAsync(HttpClient client, ProductId productId)
     {
-        return client.PostAsJsonAsync("/api/v1/orders", new PlaceOrderRequest([new PlaceOrderProductRequest(productId.Value, 3)]), cancellationToken: TestContext.Current.CancellationToken);
+        return OrderData.TryPlaceAsync(client, productId, 3);
     }
 
     private static async Task AssertConflictAsync(HttpResponseMessage response, string code)

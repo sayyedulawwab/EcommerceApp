@@ -5,52 +5,105 @@ using Ecommerce.Domain.Users;
 
 namespace Ecommerce.Domain.Orders;
 
-// Placing an order changes up to three aggregates: the order gets its lines, each product loses stock,
-// and the coupon counts a redemption. The discount depends on the coupon's pricing rule, which is stored data,
-// not part of the order. None of the aggregates owns this rule, so it lives here.
+// Placing an order changes up to three aggregates: the order is created, each product loses stock,
+// and the coupon counts a redemption. None of them owns this rule, so it lives here. The amounts come
+// from OrderQuoteCalculator, so an order costs what its quote said.
 public static class OrderPlacementService
 {
-    public static Result<Order> Place(UserId userId, IReadOnlyList<(Product Product, int Quantity)> lines, Coupon? coupon, DateTime utcNow)
+    // products holds those of the asked IDs that exist. coupon is null when none was asked for.
+    public static Result<Order> Place(
+        UserId userId,
+        IReadOnlyList<(ProductId ProductId, int Quantity)> items,
+        IReadOnlyDictionary<ProductId, Product> products,
+        Coupon? coupon,
+        OrderCheckout checkout,
+        DateTime utcNow)
     {
-        if (lines.Count == 0)
+        Result request = Check(items, checkout);
+
+        if (request.IsFailure)
         {
-            return Result.Failure<Order>(OrderErrors.Empty);
+            return Result.Failure<Order>(request.Error);
         }
 
-        var order = Order.Create(userId, utcNow);
+        OrderQuote quote = OrderQuoteCalculator.Calculate(
+            items, products, checkout.Market, couponAsked: coupon is not null, coupon, checkout.DeliveryFee, utcNow);
 
-        foreach ((Product product, int quantity) in lines)
+        // Everything is checked before anything changes.
+        if (quote.Problems.Count > 0)
         {
-            // AddOrderItem checks the quantity and the currency first, so stock is only removed for a valid line.
-            Result addItemResult = order.AddOrderItem(product, quantity, utcNow);
+            return Result.Failure<Order>(ToError(quote.Problems[0].Code, coupon, utcNow));
+        }
 
-            if (addItemResult.IsFailure)
+        // The amounts are stored as decimal(18, 2).
+        if (quote.Subtotal.Amount > ProductPrices.MaxAmount || quote.Total.Amount > ProductPrices.MaxAmount)
+        {
+            return Result.Failure<Order>(OrderErrors.TotalTooLarge);
+        }
+
+        if (quote.Total.Amount != checkout.ExpectedTotal)
+        {
+            return Result.Failure<Order>(OrderErrors.TotalChanged);
+        }
+
+        foreach (OrderQuoteLine line in quote.Lines)
+        {
+            Result removeStock = line.Product!.RemoveStock(line.Quantity, utcNow);
+
+            if (removeStock.IsFailure)
             {
-                return Result.Failure<Order>(addItemResult.Error);
-            }
-
-            Result removeStockResult = product.RemoveStock(quantity, utcNow);
-
-            if (removeStockResult.IsFailure)
-            {
-                return Result.Failure<Order>(removeStockResult.Error);
+                return Result.Failure<Order>(removeStock.Error);
             }
         }
 
         if (coupon is not null)
         {
-            Result redeemResult = coupon.Redeem(utcNow);
+            Result redeem = coupon.Redeem(utcNow);
 
-            if (redeemResult.IsFailure)
+            if (redeem.IsFailure)
             {
-                return Result.Failure<Order>(redeemResult.Error);
+                return Result.Failure<Order>(redeem.Error);
             }
-
-            order.ApplyDiscount(coupon.Id, coupon.CalculateDiscount(order.TotalPrice));
         }
 
-        // On a failure above, earlier products have already lost stock in memory.
-        // That's safe only because the caller doesn't save on a failure.
-        return order;
+        return Order.Create(userId, quote, checkout, coupon?.Id, utcNow);
     }
+
+    private static Result Check(IReadOnlyList<(ProductId ProductId, int Quantity)> items, OrderCheckout checkout)
+    {
+        if (items.Count == 0)
+        {
+            return Result.Failure(OrderErrors.Empty);
+        }
+
+        if (items.Count > OrderQuoteCalculator.MaxItems)
+        {
+            return Result.Failure(OrderErrors.TooManyItems);
+        }
+
+        if (items.Any(item => item.Quantity <= 0))
+        {
+            return Result.Failure(OrderErrors.InvalidQuantity);
+        }
+
+        // Every order with the same empty id would pass for a repeat of the first.
+        if (checkout.ClientOrderId == Guid.Empty)
+        {
+            return Result.Failure(OrderErrors.EmptyClientOrderId);
+        }
+
+        return Countries.IsDeliveredTo(checkout.Address.Country, checkout.Market)
+            ? Result.Success()
+            : Result.Failure(OrderErrors.CountryNotInMarket);
+    }
+
+    private static Error ToError(OrderQuoteProblemCode code, Coupon? coupon, DateTime utcNow) => code switch
+    {
+        OrderQuoteProblemCode.NotFound => ProductErrors.NotFound,
+        OrderQuoteProblemCode.NotSoldInMarket => ProductErrors.NotSoldInMarket,
+        OrderQuoteProblemCode.InsufficientStock => ProductErrors.InsufficientStock,
+        // The coupon's own reason: not active yet, expired or used up.
+        OrderQuoteProblemCode.CouponInvalid => coupon!.CanRedeem(utcNow).Error,
+        _ => throw new ArgumentOutOfRangeException(nameof(code), code, null),
+    };
 }

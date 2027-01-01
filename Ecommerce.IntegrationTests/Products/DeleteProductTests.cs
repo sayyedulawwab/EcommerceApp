@@ -123,7 +123,7 @@ public sealed class DeleteProductTests
 
         User user = UserData.Create();
         Category category = CategoryData.Create();
-        Product keyboard = ProductData.CreateProduct(category.Id, 100m);
+        Product keyboard = ProductData.CreateProduct(category.Id, 100m, "BDT");
 
         await SeedAsync(user, category, keyboard);
 

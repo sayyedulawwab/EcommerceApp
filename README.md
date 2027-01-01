@@ -23,7 +23,7 @@ Before you deploy a tag's code anywhere, upgrade the packages that the error nam
 - **Products:** add, edit, delete, get by id (with its specifications, pictures and reviews), and search with filtering (also by specification), sorting, paging and Redis caching (HybridCache: in-memory in front of Redis, cleared by tag), and the specification filters of a category with a count per value
 - **Product pictures:** up to 5 per product (JPEG, PNG or WebP, at most 5 MB), added and deleted by admins, readable by anyone
 - **Categories:** add, edit, delete, list, and get by id
-- **Orders:** ask what a cart costs in a market, place an order for the signed-in user (with an optional coupon), cancel it before payment, and list the user's own orders
+- **Orders:** ask what a cart costs in a market, place a cash-on-delivery order with an address for the signed-in user (with an optional coupon), cancel it before payment, and list the user's own orders
 - **Shop settings:** each market's currency, delivery fee and payment methods, readable by anyone
 - **Reviews:** rate (1–5) and comment on a product
 - **Users:** register, log in and read the signed-in user's profile (bcrypt-hashed passwords, 15-minute JWT access tokens and rotating refresh tokens in HttpOnly cookies, a CSRF header check, per-IP sliding-window rate limits on `/auth`, emails stored lowercase)
@@ -202,7 +202,7 @@ A product has a price in Bangladeshi taka (`priceBdt`), in US dollars (`priceUsd
 
 The payment methods are `CashOnDelivery` and `Online`. No market offers `Online` yet, and an empty list means the market has no way to pay. The fees are in `appsettings.json` and can be changed with the environment variables `Shop__DeliveryFees__Bangladesh` and `Shop__DeliveryFees__International`, set on the API's process or container. A fee is 0 or more, with at most 2 decimal places; the API doesn't start with a missing or invalid one.
 
-Placing an order doesn't use these settings yet: it adds no delivery fee and takes no payment method. The quote below does add the fee.
+The quote and placing an order below both use these settings.
 
 ### Categories
 
@@ -231,14 +231,38 @@ POST /api/v1/categories
 ```json
 POST /api/v1/orders
 {
-  "orderItems": [
+  "market": "Bangladesh",
+  "items": [
     { "productId": "3fa85f64-5717-4562-b3fc-2c963f66afa6", "quantity": 2 }
   ],
-  "couponCode": "WELCOME10"
+  "couponCode": "WELCOME10",
+  "paymentMethod": "CashOnDelivery",
+  "address": {
+    "fullName": "Ayesha Rahman",
+    "phone": "01700000000",
+    "line1": "12 Lake Road",
+    "city": "Dhaka",
+    "postalCode": "1205",
+    "country": "BD"
+  },
+  "expectedTotal": 10000,
+  "clientOrderId": "0198a1f0-6c1e-7b3a-9d2f-4e5a6b7c8d9e"
 }
 ```
 
-An order line uses the product's BDT price, or its USD price when it has no BDT price. All products in one order must use the same currency. A product without a price can't be ordered (409 `Product.NotPriced`). `couponCode` is optional. A coupon takes a percentage off the order total, is valid for a period, and can be used a limited number of times. Development seeds `WELCOME10` and `FLASH25`. Out of stock or a used-up coupon returns 409.
+**Changed for clients:** `items` replaces `orderItems`, and `market`, `paymentMethod`, `address`, `expectedTotal` and `clientOrderId` are required.
+
+`clientOrderId` is a GUID the client makes once for each order, when checkout opens, and sends again with every retry. The first request is answered 201 with the order's `id`. The same user sending the same `clientOrderId` again gets 200 with that `id` and nothing is placed, even if the price, the stock or the coupon has changed since. So a new order needs a new one. The repeat must still be a valid request (400 otherwise).
+
+`couponCode`, `line2` and `postalCode` are optional. The limits are 100 characters for `fullName` and `city`, 20 for `phone` and `postalCode`, and 200 for each address line.
+
+- Prices are the ones in the market's currency. The amounts are calculated as for the quote below, and `expectedTotal` is the total the customer was shown: when a price, the coupon or the delivery fee has moved since, the answer is 409 `Order.TotalChanged` and nothing is placed.
+- `Bangladesh` delivers to the country `BD` only, `International` to every other ISO 3166-1 alpha-2 code (400 on `address.country`).
+- The payment method must be one the market offers (`GET /api/v1/shop/settings`), otherwise 400 `Order.PaymentMethodNotAvailable`. Until a payment gateway is connected, that means `CashOnDelivery` in `Bangladesh` only.
+- A product with no price in the market is 400 `Product.NotSoldInMarket`. Not enough stock is 409. The same product sent twice is added up, and an order holds at most 100 items.
+- A coupon takes a percentage off the products, not the delivery fee, is valid for a period, and can be used a limited number of times. Development seeds `WELCOME10` and `FLASH25`.
+
+`GET /api/v1/orders` also returns each order's `market`, `paymentMethod`, `deliveryFee` and `address`. `totalPriceAmount` is the products minus the discount plus the delivery fee. An order placed before orders had an address has `address: null`, cash on delivery, no fee, and the market of its currency.
 
 The quote says what a cart costs before it is ordered. It takes no stock and counts no coupon use, so it needs only the `X-CSRF: 1` header, and a signed-in user when it has a `couponCode` (401 otherwise):
 
@@ -271,8 +295,6 @@ POST /api/v1/orders/quote
 ```
 
 The same product sent twice is added up into one line. A request holds at most 100 items, and its body at most 64 KB. A line that can't be ordered is still listed, is left out of the totals, and is named in `problems` as `{ "code", "productId" }`: `NotFound`, `NotSoldInMarket` (no price in the market's currency) or `InsufficientStock`. A coupon that can't be used adds `CouponInvalid` with a null `productId`. When no line counts, the discount and the delivery fee are 0.
-
-Placing an order doesn't use the quote's amounts yet: it takes the price described above and adds no delivery fee.
 
 Order search query parameters, all optional: `status` (`Placed`, `Cancelled`, ...), `from` and `to` (ISO 8601 with an offset, filtering on the order date), `page` (default 1), `pageSize` (default 10, at most 100), `sortColumn` (`CreatedOnUtc` or `TotalPrice`) and `sortOrder` (`asc` or `desc`, default `desc`). The result is paged like the product search.
 

@@ -29,7 +29,7 @@ public sealed class DeleteCouponTests
 
         User user = UserData.Create();
         Category category = CategoryData.Create();
-        Product keyboard = ProductData.CreateProduct(category.Id, 100m);
+        Product keyboard = ProductData.CreateProduct(category.Id, 100m, "BDT");
         Coupon coupon = CouponData.Create();
 
         await _factory.ExecuteScopeAsync(async sp =>

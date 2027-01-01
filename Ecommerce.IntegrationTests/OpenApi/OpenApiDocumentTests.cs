@@ -1,5 +1,6 @@
 using System.Net.Http.Json;
 using System.Text.Json;
+using Ecommerce.Domain.Orders;
 using Ecommerce.IntegrationTests.Infrastructure;
 
 namespace Ecommerce.IntegrationTests.OpenApi;
@@ -25,21 +26,34 @@ public sealed class OpenApiDocumentTests
 
         // Assert
         Assert.All(
-            document.GetProperty("paths").EnumerateObject().SelectMany(path => path.Value.EnumerateObject()),
-            operation =>
+            document.GetProperty("paths").EnumerateObject().SelectMany(path => path.Value.EnumerateObject()
+                .Select(operation => (Path: path.Name, Operation: operation))),
+            item =>
             {
-                JsonProperty success = Assert.Single(
-                    operation.Value.GetProperty("responses").EnumerateObject(),
-                    response => response.Name.StartsWith('2'));
+                JsonProperty[] successes = [.. item.Operation.Value.GetProperty("responses").EnumerateObject()
+                    .Where(response => response.Name.StartsWith('2'))];
 
-                // Only 204 has no body. The one body that isn't JSON is a picture.
-                if (success.Name != "204")
+                // Placing an order answers 201, or 200 when the same order was sent before.
+                if (item.Path == "/api/v1/orders" && item.Operation.Name == "post")
                 {
-                    JsonElement content = success.Value.GetProperty("content");
-                    string type = content.TryGetProperty("image/png", out _) ? "image/png" : "application/json";
-
-                    Assert.True(content.GetProperty(type).TryGetProperty("schema", out _));
+                    Assert.Equal(["200", "201"], successes.Select(response => response.Name).Order());
                 }
+                else
+                {
+                    Assert.Single(successes);
+                }
+
+                Assert.All(successes, success =>
+                {
+                    // Only 204 has no body. The one body that isn't JSON is a picture.
+                    if (success.Name != "204")
+                    {
+                        JsonElement content = success.Value.GetProperty("content");
+                        string type = content.TryGetProperty("image/png", out _) ? "image/png" : "application/json";
+
+                        Assert.True(content.GetProperty(type).TryGetProperty("schema", out _));
+                    }
+                });
             });
     }
 
@@ -95,6 +109,24 @@ public sealed class OpenApiDocumentTests
         Assert.Equal("array", page.GetProperty("properties").GetProperty("items").GetProperty("type").GetString());
 
         Assert.Equal(["code"], RequiredProperties(schemas.GetProperty("ApiProblemDetails")));
+    }
+
+    [Fact]
+    public async Task GetDocument_ShouldListTheCountryCodesAnOrderAddressTakes()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        // Act
+        JsonElement document = await _factory.Client.GetFromJsonAsync<JsonElement>("/openapi/v1.json", TestContext.Current.CancellationToken);
+
+        // Assert
+        JsonElement country = document.GetProperty("components").GetProperty("schemas")
+            .GetProperty("PlaceOrderAddressRequest").GetProperty("properties").GetProperty("country");
+
+        Assert.Equal(
+            Countries.All.Order(StringComparer.Ordinal),
+            country.GetProperty("enum").EnumerateArray().Select(code => code.GetString()));
     }
 
     private static IEnumerable<string?> RequiredProperties(JsonElement schema)

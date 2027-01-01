@@ -73,7 +73,7 @@ Rules:
 - **Timestamps:** `CreatedOnUtc` (`DateTime`) is set by `Create`. `UpdatedOnUtc` (`DateTime?`) is set by `Update`. Both are **passed in by the caller** (from `TimeProvider`); the domain never reads the clock.
 - **`static Create(...)`** takes value objects plus `createdOnUtc`, generates the id with `{Entity}Id.New()`, raises `{Entity}CreatedDomainEvent`, and returns the entity. When the entity has rules beyond its value objects, `Create` returns `Result<{Entity}>` instead (`Product.Create` rejects a negative quantity with `ProductErrors.InvalidQuantity`; the price rules are in the `ProductPrices` value object). It also rejects more than 20 specifications, and the same specification name twice ignoring case.
 - **`static Update({Entity} entity, ...)`** is the established pattern here. It takes the entity plus the mutable fields and `updatedOnUtc`, mutates the entity, and returns it (handlers reassign: `category = Category.Update(category, ...)`). `Product.Update` checks the same rules as `Product.Create` and returns `Result`, changing nothing on failure. `Product.Update` also takes `expectedQuantity`, the stock the caller saw, and returns `ProductErrors.StockChanged` when the product has another number. No `Update` touches `Id` or `CreatedOnUtc`. Match this shape for new entities.
-- **Reference other aggregates by ID** (`Product.CategoryId`, `Review.ProductId`, `Review.UserId`, `Order.UserId`). The one exception is `OrderItem.Product`, a navigation used for order responses. The price is copied into `OrderItem.UnitPrice` when the line is created, so a later price change doesn't change past orders. Which of a product's prices that is, is decided in one place, `ProductPrices.PreferredPrice()` (BDT, else USD).
+- **Reference other aggregates by ID** (`Product.CategoryId`, `Review.ProductId`, `Review.UserId`, `Order.UserId`). The one exception is `OrderItem.Product`, a navigation used for order responses. The price is copied into `OrderItem.UnitPrice` when the line is created, so a later price change doesn't change past orders. It is the price in the order's market (`ProductPrices.PriceIn(market)`).
 - Factories may take a related aggregate when they need data from it (`Review.Create(Product product, ...)` stores `product.Id`).
 - `ProductImage` is an aggregate of its own, not a child of `Product`, so adding one doesn't write the product's row. `ProductImage.Create` takes the product's other pictures and enforces the limit and the order. It raises no event.
 
@@ -81,23 +81,23 @@ Rules:
 
 `Order` owns `OrderItem`s:
 
-- Add children **only through the aggregate**: `Result result = order.AddOrderItem(product, quantity, createdOnUtc)`. It enforces the invariants (quantity > 0, the product has a price, every line in the same currency), calls `OrderItem.Create(...)`, and keeps `TotalPrice` as the sum of `price × quantity` across lines.
-- **Invariant violations return `Result.Failure({Entity}Errors.X)`** (`OrderErrors.InvalidQuantity`, `OrderErrors.CurrencyMismatch`); callers propagate the error. Don't throw for expected business failures.
-- Children are exposed read-only: `public IReadOnlyList<OrderItem> OrderItems => _orderItems;` over a `private readonly List<OrderItem> _orderItems`, which EF Core maps by convention. Only `AddOrderItem` adds to it.
-- Methods that must only run inside a domain service are `internal` (`Order.ApplyDiscount`, `Order.Cancel`), so a handler can't cancel an order without giving back its stock and coupon.
+- Children are added **only through the aggregate**: `Order.Create(userId, quote, checkout, couponId, utcNow)` makes an `OrderItem` for each line of the quote and takes `TotalPrice`, `Discount` and `DeliveryFee` from it, adding nothing up itself.
+- **Invariant violations return `Result.Failure({Entity}Errors.X)`** (`OrderErrors.TotalChanged`, `OrderErrors.CannotCancel`); callers propagate the error. Don't throw for expected business failures.
+- Children are exposed read-only: `public IReadOnlyList<OrderItem> OrderItems => _orderItems;` over a `private readonly List<OrderItem> _orderItems`, which EF Core maps by convention. Only `Create` adds to it.
+- Methods that must only run inside a domain service are `internal` (`Order.Create`, `Order.Cancel`), so a handler can't place or cancel an order without moving its stock and coupon use.
 - Child entities are also `sealed`, extend `Entity<{Child}Id>`, and have their own static `Create`.
 
 ### Domain services
 
 A rule goes in a domain service in the module folder, not in an aggregate and not in the handler, when it works on more than one aggregate, depends on stored data outside them (such as a coupon's pricing rule), or is a business operation that no single aggregate owns.
 
-- `Orders/OrderPlacementService.Place(userId, lines, coupon, utcNow)` creates the order, adds each line through `order.AddOrderItem`, removes stock with `product.RemoveStock`, redeems the coupon and applies its discount, returning `Result<Order>`.
+- `Orders/OrderPlacementService.Place(userId, items, products, coupon, checkout, utcNow)` calculates the quote, turns its first problem into an error, compares the total with the one the customer was shown, then removes stock with `product.RemoveStock`, redeems the coupon and creates the order, returning `Result<Order>`. Everything is checked before anything changes.
 - `Orders/OrderCancellationService.Cancel(order, products, coupon, utcNow)` cancels a placed order, gives each product its stock back and releases the coupon's redemption.
-- `Orders/OrderQuoteCalculator.Calculate(...)` says what a set of products costs in a market: lines, subtotal, discount, delivery fee, total and problems (`OrderQuote`). It changes nothing and returns no `Result`: what can't be ordered is a problem in the quote. It is meant as the one place these amounts are added up, so anything that charges a customer should take them from it. `OrderPlacementService` doesn't yet: it still uses `PreferredPrice()` and no fee.
+- `Orders/OrderQuoteCalculator.Calculate(...)` says what a set of products costs in a market: lines, subtotal, discount, delivery fee, total and problems (`OrderQuote`). It changes nothing and returns no `Result`: what can't be ordered is a problem in the quote. It is the one place these amounts are added up: the quote and placing an order both use it.
 
 - A service with no dependencies is a `static class` with static methods (the analyzers require it, CA1822/S2325). Make it an instance class only when it depends on something, such as an interface declared in the Domain.
 - It works on loaded aggregates and returns `Result`. It doesn't load data, save or read the clock: the handler loads the aggregates, passes `timeProvider.GetUtcNow().UtcDateTime`, and saves.
-- Each aggregate still enforces its own rules (`AddOrderItem`: quantity and currency, `RemoveStock`: enough stock, `Coupon.Redeem`: period and usage limit). The service only decides the order of the calls.
+- Each aggregate still enforces its own rules (`RemoveStock`: enough stock, `Coupon.Redeem`: period and usage limit). The service only decides the order of the calls.
 - If a later step fails, earlier aggregates have already changed in memory. That's safe only because the handler doesn't save on a failure. A caller that saves anyway (an outbox, a shared unit of work) needs the service to check every step before changing anything.
 
 ---
@@ -126,7 +126,7 @@ All value objects are **records**. Each lives in its own file in the module fold
 | Validated         | private constructor, `public static Result<T> Create(...)`, `public static readonly Error Invalid` on the type, `MaxLength` const for strings | `ProductName`, `ProductDescription`, `CategoryName`, `CategoryCode`, `FirstName`, `LastName`, `Email` (trimmed and stored lowercase, so the unique index catches case-only duplicates), `Comment`, `Rating` (1–5), `ProductSpecification` (a name and a value, both trimmed; no colon in the name; a product keeps them as a list in the order given) |
 | Smart enum        | private constructor, `static readonly` instances, `All`, a lookup that returns `Result<T>` (`FromCode(code)`, `FromName(name)`) | `Currency` (`Usd`, `Bdt`), `Market` (`Bangladesh` sells in BDT, `International` in USD), `ImageType` (JPEG, PNG, WebP; `Detect` reads a file's first bytes) |
 | Composite         | positional record with behavior                                                               | `Money(decimal Amount, Currency Currency)`  |
-| Several values    | private constructor, `Result<T> Create(...)` that checks them together, errors in `{Entity}Errors` | `ProductPrices` (a BDT and a USD price, at least one set) |
+| Several values    | private constructor, `Result<T> Create(...)` that checks them together, errors in `{Entity}Errors` | `ProductPrices` (a BDT and a USD price, at least one set), `Address` (an order's, with its one error, `Invalid`, on the type; personal data: its `ToString` shows none of it) |
 
 Validated VO template (from `ProductName`):
 
@@ -158,7 +158,7 @@ public record ProductName
 
 `Value` is `{ get; }`, not `init`, so a `with` expression can't bypass `Create`.
 
-`Money.Add(other)` returns `Result<Money>` with `Money.CurrencyMismatch` when the currencies differ. `Order.AddOrderItem` turns that into `OrderErrors.CurrencyMismatch`. Use `Money.Zero()` / `Money.Zero(currency)` and `IsZero()`. Amounts persist as `decimal(18, 2)`.
+`Money.Add(other)` returns `Result<Money>` with `Money.CurrencyMismatch` when the currencies differ. Use `Money.Zero()` / `Money.Zero(currency)` and `IsZero()`. Amounts persist as `decimal(18, 2)`.
 
 `Currency.FromCode(code)` returns `Result<Currency>` with `Currency.Unsupported` for an unknown code. No request carries a currency code today: the product endpoints take one price per currency.
 
@@ -189,7 +189,7 @@ public static class ReviewErrors
 }
 ```
 
-- Codes follow `"{Entity}.{Reason}"` (`Product.NotFound`, `User.AlreadyExists`, `Order.CurrencyMismatch`, `Rating.Invalid`).
+- Codes follow `"{Entity}.{Reason}"` (`Product.NotFound`, `User.AlreadyExists`, `Order.TotalChanged`, `Rating.Invalid`).
 - The status is a `System.Net.HttpStatusCode`. Choose it by meaning: missing → `NotFound`, duplicate/state clash → `Conflict` (including `Product.InsufficientStock`: the request is valid but conflicts with the current stock), invalid input/rule → `BadRequest`, bad credentials → `Unauthorized`. If you use a status not yet mapped in `Ecommerce.API/Extensions/ErrorMappingExtensions.cs`, add it there (otherwise it becomes a 500).
 - Application handlers return these instances, and domain unit tests assert equality against them.
 

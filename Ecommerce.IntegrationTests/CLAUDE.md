@@ -18,6 +18,7 @@ Infrastructure/
   HookedFileStorage.cs            The real file storage with a hook after each save, a replaceable save result and deletes that can fail
   FailingSaves.cs                 EF interceptor: a save that fails before or after its commit, and a database that stays away
   HookedSaves.cs                  EF interceptor: sends another request once, just before the first save
+  RacingSaves.cs                  EF interceptors that make one request lose a race: hooks before a save, as it fails and before a read
 Helpers/
   {Entity}Data.cs                 Static builders with defaults: CategoryData, UserData, ProductData, CouponData, OrderData
   ImageData.cs, ProductImageSetup.cs   Picture files and uploads; a product to add them to, its rows and stored files
