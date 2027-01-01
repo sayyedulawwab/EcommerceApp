@@ -60,7 +60,7 @@ Each module uses the same name in every layer (plural folders in Domain, Applica
 | `Categories` | `Category`            | Add, Edit, Delete, GetCategories, GetCategoryById        |
 | `Products`   | `Product`, `ProductImage` | Add, Edit, Delete, GetProductById (with specifications, pictures and reviews), SearchProduct (Dapper, paged, cached except keyword and specification searches, trigram-indexed keyword), GetProductFilters (a category's specification values with counts; Dapper, cached), AddProductImage, DeleteProductImage, GetProductImage |
 | `Orders`     | `Order` → `OrderItem` | PlaceOrder (optional coupon), GetOrderQuote (what a cart costs in a market; anonymous without a coupon; changes nothing), CancelOrder, SearchOrders (the user's own; paged, sorted, filtered), GetOrderById (the user's own, or any for an admin); for admins (`AdminOrdersController`) SearchOrdersAsAdmin (all customers'; paged, newest first, filtered), PackOrder, ShipOrder, DeliverOrder, CancelOrderAsAdmin |
-| `Payments`   | `Payment`             | No operation of its own yet: DeliverOrder records a cash order's payment through `OrderDeliveryService`, and the order reads return each order's payments |
+| `Payments`   | `Payment`             | StartPayment (`POST orders/{id}/payments`, through the `IPaymentGateway` port: SSLCommerz, sandbox only). DeliverOrder records a cash order's payment through `OrderDeliveryService`, and the order reads return each order's payments |
 | `Coupons`    | `Coupon`              | Add, Edit, Delete, GetCoupons (admins only)               |
 | `Reviews`    | `Review`              | AddReview                                                |
 | `Users`      | `User`, `RefreshToken` | Register (command), Login (command → access + refresh token), Refresh, Logout (exposed via `AuthController`), GetCurrentUser (`UsersController`) |
@@ -118,7 +118,7 @@ Defined in `Ecommerce.Domain/Abstractions/`:
 - `Result<T>` has an **implicit conversion from `T`**, so handlers `return category.Id.Value;` and `return categoryResponse;`.
 - Failures: `return Result.Failure<Guid>(CategoryErrors.NotFound);`
 - `Error(string Name, string Description, HttpStatusCode Code)` is a record. `Code` is `System.Net.HttpStatusCode`; there is no custom status enum. Use the `Error.BadRequest/Unauthorized/NotFound/Conflict/InternalServerError(name, description)` factories, or (preferred) a `static readonly Error` on `{Entity}Errors`.
-- Status codes in use: `BadRequest` (400), `Unauthorized` (401), `Forbidden` (403), `NotFound` (404), `Conflict` (409), `TooManyRequests` (429), `InternalServerError` (500), `ServiceUnavailable` (503, `FileStorageErrors.Unavailable`). `RequestEntityTooLarge` (413, `ProductImageErrors.TooLarge`, `ShopImageErrors.TooLarge` and a body over the server's limit).
+- Status codes in use: `BadRequest` (400), `Unauthorized` (401), `Forbidden` (403), `NotFound` (404), `Conflict` (409), `TooManyRequests` (429), `InternalServerError` (500), `ServiceUnavailable` (503, `FileStorageErrors.Unavailable`, `PaymentErrors.GatewayUnavailable`). `RequestEntityTooLarge` (413, `ProductImageErrors.TooLarge`, `ShopImageErrors.TooLarge` and a body over the server's limit).
 - `ValidationError : Error` (400) carries `Error[] Errors`, one per failed property.
 
 Rules:

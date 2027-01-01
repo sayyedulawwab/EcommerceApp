@@ -141,7 +141,8 @@ public sealed class SearchOrdersTests
         // Assert
         List<OrderPaymentResponse> payments = page!.Items.Single(order => order.Id == attempted).Payments;
         Assert.Equal(["Failed", "NeedsAttention"], payments.Select(payment => payment.Status));
-        Assert.Equal([null, "RiskHold"], payments.Select(payment => payment.Reason));
+        // Why the shop looks at a payment is for admins.
+        Assert.Equal([null, null], payments.Select(payment => payment.Reason));
         Assert.Empty(page.Items.Single(order => order.Id == untouched).Payments);
     }
 

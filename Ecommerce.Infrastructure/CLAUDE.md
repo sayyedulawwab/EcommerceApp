@@ -13,6 +13,7 @@ DomainEvents/               IDomainEventsDispatcher, DomainEventsDispatcher
 Emails/                     EmailService (stub, no-op)
 Health/                     DatabaseHealthCheck, RedisHealthCheck (behind GET /health)
 Migrations/                 EF generated code: never hand-edit
+Payments/                   SslCommerzPaymentGateway, SslCommerzOptions (+ Setup, Validator), OnlinePaymentOptionsSetup
 Repositories/               Dapper query repositories ({Entity}QueryRepository)
 Shop/                       ShopOptionsSetup (the options and their validator are in Application)
 Storage/                    AzureBlobFileStorage, UnavailableFileStorage, StorageStartup, StorageOptions (+ Setup, Validator)
@@ -167,6 +168,15 @@ internal sealed class ProductQueryRepository(NpgsqlDataSource dataSource) : IPro
 | `IJwtService`, `IAuthService`                     | Singleton  |                                                          |
 | `IFileStorage`                                    | Singleton  | `AzureBlobFileStorage` or `UnavailableFileStorage`, by `Storage:Provider` |
 | `BlobContainerClient`                             | Singleton  | `Storage:Azure:*`; resolved only when the provider is `Azure` |
+| `IPaymentGateway`                                 | Transient  | `SslCommerzPaymentGateway`, a typed `HttpClient` |
+
+---
+
+## Payment gateway
+
+- SSLCommerz, **sandbox only**: with `SslCommerz:StoreId` and `StorePassword` set, the app refuses to start unless the gateway's address is exactly `https://sandbox.sslcommerz.com` and `Payments:ShopUrl` is set. Without them `IsAvailable` is false and no market offers `Online`.
+- The store password goes in the request body or, for some calls of the gateway, in the address. So the client has no factory loggers, follows no redirect, and the gateway class logs neither addresses, exception messages nor anything the gateway answered. A test checks the logs and the HTTP client's activities.
+- The customer sent to the gateway is made up. Never send the order's name, address, phone or email.
 
 ---
 

@@ -11,6 +11,7 @@ Abstractions/
   Data/        IApplicationDbContext (DbSets + SaveChangesAsync)
   Emails/      IEmailService
   Messaging/   ICommand, ICommand<T>, IQuery<T>, ICommandHandler<...>, IQueryHandler<...>
+  Payments/    IPaymentGateway (whether online payment is set up, opening the gateway's payment page, asking about a payment)
   Storage/     IFileStorage (save, open for reading, delete), StoredFile, FileStorageErrors,
                ImageFiles (what every kind of picture does with its file: store, save the row, open, delete),
                ImageValidationRules (an uploaded picture)
@@ -26,6 +27,7 @@ Exceptions/    ConcurrencyException
     {...}Validator.cs            commands only
     {Feature}Response.cs         feature-specific response, if any
 Shop/          ShopOptions (+ Validator), MarketPaymentMethods (which methods a market offers), GetShopSettings, GetShopContent, EditShopContent, AddShopImage, GetShopImage
+Payments/      OnlinePaymentOptions (+ Validator), PaymentCallbackPaths (where the gateway comes back to), StartPayment, RecordPayment
 DependencyInjection.cs           AddApplication()
 ```
 
@@ -83,7 +85,7 @@ public record OrderStockItem(Guid ProductId, int Quantity);
 public record PlaceOrderCommand(Guid UserId, string Market, List<OrderStockItem> Items, ...) : ICommand<PlacedOrderResponse>;
 ```
 
-- **Write commands return `Guid`**: the affected entity's id (create, edit and delete alike). The exceptions are `DeleteProductImageCommand` and the steps of an order (cancel, pack, ship, deliver), each an `ICommand` with no value (204), and `PlaceOrderCommand`, whose `PlacedOrderResponse` also says whether the order had been placed before.
+- **Write commands return `Guid`**: the affected entity's id (create, edit and delete alike). The exceptions are `DeleteProductImageCommand` and the steps of an order (cancel, pack, ship, deliver), each an `ICommand` with no value (204), `StartPaymentCommand`, which returns the gateway's page, `RecordPaymentCommand`, which returns the id of the payment's order, if any, and `PlaceOrderCommand`, whose `PlacedOrderResponse` also says whether the order had been placed before.
 - List queries return `IReadOnlyList<{Entity}Response>`. Single-item queries return `{Entity}Response`, or `{Entity}DetailResponse` when one item has more fields than the list (`ProductDetailResponse` adds `specifications`). Paged queries return `PagedList<{Entity}Response>`.
 - The acting user is a command field (`Guid UserId`) supplied by the controller from JWT claims.
 - Login is a command (`LoginUserCommand : ICommand<AuthTokensResponse>`) because it stores a refresh token (and may rehash the password). Queries stay read-only.

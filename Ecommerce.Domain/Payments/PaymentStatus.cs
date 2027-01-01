@@ -1,6 +1,7 @@
 namespace Ecommerce.Domain.Payments;
 
-// Stored as numbers. Only Succeeded is set so far, by a cash delivery; the others belong to online payments.
+// Stored as numbers. A cash delivery sets Succeeded. An online attempt is Pending, or Failed when no payment
+// page could be opened; nothing sets the others yet.
 public enum PaymentStatus
 {
     Pending = 1,

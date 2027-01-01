@@ -87,7 +87,7 @@ Rules:
 - Children are exposed read-only: `public IReadOnlyList<OrderItem> OrderItems => _orderItems;` over a `private readonly List<OrderItem> _orderItems`, which EF Core maps by convention. Only `Create` adds to it.
 - Methods that must only run inside a domain service are `internal` (`Order.Create`, `Order.Cancel`, `Order.CancelAsAdmin`, `Order.Deliver`, `Order.MarkPaid`, `Payment.CashReceived`), so a handler can't place or cancel an order without moving its stock and coupon use, deliver one without recording its cash, or mark one paid without a payment.
 - `Order.Pack` and `Ship` change only the order, so they are public. Like `Deliver`, each moves it one step (`Placed` → `Packed` → `Shipped` → `Delivered`); the step it is already on succeeds and changes nothing.
-- `Payment` is an aggregate of its own, not a child of `Order`, because an online order can have several attempts.
+- `Payment` is an aggregate of its own, not a child of `Order`, because an online order can have several attempts. `Payment.Start(order, window, utcNow)` makes one: it holds the rules for when an order can be paid online, copies the order's total and gets a random reference of 30 characters.
 - Child entities are also `sealed`, extend `Entity<{Child}Id>`, and have their own static `Create`.
 
 ### Domain services

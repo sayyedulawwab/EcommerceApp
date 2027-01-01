@@ -71,4 +71,29 @@ public static class OrderErrors
         "Order.NoAddress",
         "This order has no address, so it can't be packed. It can only be cancelled",
         HttpStatusCode.Conflict);
+
+    public static readonly Error BelowOnlineMinimum = new(
+        "Order.BelowOnlineMinimum",
+        "The total is too small to pay online. Add another item or choose another way to pay",
+        HttpStatusCode.BadRequest);
+
+    public static readonly Error NotPayableOnline = new(
+        "Order.NotPayableOnline",
+        "This order is paid on delivery, not online",
+        HttpStatusCode.Conflict);
+
+    public static readonly Error AlreadyPaid = new(
+        "Order.AlreadyPaid",
+        "This order is already paid",
+        HttpStatusCode.Conflict);
+
+    public static readonly Error Cancelled = new(
+        "Order.Cancelled",
+        "This order is cancelled",
+        HttpStatusCode.Conflict);
+
+    public static readonly Error PaymentWindowClosed = new(
+        "Order.PaymentWindowClosed",
+        "The time to pay for this order is over. Place a new order",
+        HttpStatusCode.Conflict);
 }

@@ -10,6 +10,7 @@ using Ecommerce.Application.Orders.GetOrderById;
 using Ecommerce.Application.Orders.GetOrderQuote;
 using Ecommerce.Application.Orders.PlaceOrder;
 using Ecommerce.Application.Orders.SearchOrders;
+using Ecommerce.Application.Payments.StartPayment;
 using Ecommerce.Domain.Abstractions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -70,6 +71,37 @@ public class OrdersController() : ControllerBase
         var id = new IdResponse(result.Value.Id);
 
         return result.Value.IsRepeat ? Ok(id) : Created(string.Empty, id);
+    }
+
+    // Starts one attempt to pay an online order. Nothing comes from the request but the order's id.
+    [MapToApiVersion(1)]
+    [HttpPost("{id:guid}/payments")]
+    [ProducesResponseType(typeof(PaymentRedirectResponse), StatusCodes.Status200OK, "application/json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status400BadRequest, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status401Unauthorized, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status403Forbidden, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status404NotFound, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status409Conflict, "application/problem+json")]
+    [ProducesResponseType(typeof(ApiProblemDetails), StatusCodes.Status503ServiceUnavailable, "application/problem+json")]
+    public async Task<IActionResult> StartPayment(Guid id, ICommandHandler<StartPaymentCommand, PaymentRedirectResponse> handler, CancellationToken cancellationToken)
+    {
+        Claim? userIdClaim = User?.FindFirst(ClaimTypes.NameIdentifier);
+        if (userIdClaim == null || string.IsNullOrEmpty(userIdClaim.Value))
+        {
+            return RequestErrors.Unauthenticated.ToActionResult();
+        }
+        var userId = Guid.Parse(userIdClaim.Value);
+
+        var command = new StartPaymentCommand(userId, id);
+
+        Result<PaymentRedirectResponse> result = await handler.HandleAsync(command, cancellationToken);
+
+        if (result.IsFailure)
+        {
+            return result.Error.ToActionResult();
+        }
+
+        return Ok(result.Value);
     }
 
     // A POST because the body holds a list. It changes nothing.

@@ -23,8 +23,8 @@ Before you deploy a tag's code anywhere, upgrade the packages that the error nam
 - **Products:** add, edit, delete, get by id (with its specifications, pictures and reviews), and search with filtering (also by specification), sorting, paging and Redis caching (HybridCache: in-memory in front of Redis, cleared by tag), and the specification filters of a category with a count per value
 - **Product pictures:** up to 5 per product (JPEG, PNG or WebP, at most 5 MB), added and deleted by admins, readable by anyone
 - **Categories:** add, edit, delete, list, and get by id
-- **Orders:** ask what a cart costs in a market, place a cash-on-delivery order with an address for the signed-in user (with an optional coupon), cancel it until it is packed, and list the user's own orders; admins pack, ship, deliver and cancel orders
-- **Payments:** delivering a cash order records the cash as a payment, returned with the order
+- **Orders:** ask what a cart costs in a market, place an order with an address for the signed-in user, paid on delivery or online (with an optional coupon), cancel it until it is packed, and list the user's own orders; admins pack, ship, deliver and cancel orders
+- **Payments:** delivering a cash order records the cash as a payment, returned with the order; an online order can be sent to SSLCommerz's payment page (sandbox only)
 - **Shop settings:** each market's currency, delivery fee and payment methods, readable by anyone
 - **Shop content:** the shop's name, headline, footer, three Markdown pages and an opening picture with price tags on products, readable by anyone and edited by admins
 - **Reviews:** rate (1–5) and comment on a product
@@ -222,9 +222,21 @@ Settings:
 ]
 ```
 
-The payment methods are `CashOnDelivery` and `Online`. No market offers `Online` yet, and an empty list means the market has no way to pay. The fees are in `appsettings.json` and can be changed with the environment variables `Shop__DeliveryFees__Bangladesh` and `Shop__DeliveryFees__International`, set on the API's process or container. A fee is 0 or more, with at most 2 decimal places; the API doesn't start with a missing or invalid one.
+The payment methods are `CashOnDelivery` and `Online`. Every market offers `Online` once the payment gateway is set up (below); without it, an empty list means the market has no way to pay. The fees are in `appsettings.json` and can be changed with the environment variables `Shop__DeliveryFees__Bangladesh` and `Shop__DeliveryFees__International`, set on the API's process or container. A fee is 0 or more, with at most 2 decimal places; the API doesn't start with a missing or invalid one.
 
 The quote and placing an order below both use these settings.
+
+**Online payment** uses [SSLCommerz](https://developer.sslcommerz.com), and only its sandbox, which moves no money. It is off until these are set, as environment variables or user secrets:
+
+| Variable | Meaning |
+| -------- | ------- |
+| `SslCommerz__StoreId`, `SslCommerz__StorePassword` | a sandbox store |
+| `Payments__ShopUrl` | required with a store: the shop's address, such as `https://shop.example.com`, which serves this API under `/api` |
+| `SslCommerz__GatewayUrl` | optional: `https://sandbox.sslcommerz.com` is the default and the only address accepted |
+| `Payments__MinimumAmountBdt`, `Payments__MinimumAmountUsd` | optional: the smallest total paid online, default 10 and 1 |
+| `Payments__WindowMinutes` | optional: how long after an order is placed a payment can still be started, default 30 |
+
+With a store set, the API refuses to start when the gateway address isn't the sandbox or the shop's address is missing. The gateway gets the amount, the currency, a random reference and a made-up customer, never the order's name, address, phone or email.
 
 ### Categories
 
@@ -249,6 +261,7 @@ POST /api/v1/categories
 | POST   | `/api/v1/orders` 🔒 | Place an order for the signed-in user    |
 | POST   | `/api/v1/orders/quote` | What a cart costs in a market; changes nothing |
 | POST   | `/api/v1/orders/{id}/cancel` 🔒 | Cancel a placed order: stock and the coupon use are given back |
+| POST   | `/api/v1/orders/{id}/payments` 🔒 | Start paying an online order: answers the gateway's page as `redirectUrl` |
 | GET    | `/api/v1/orders/{id}` 🔒 | Get one of the signed-in user's orders; an admin gets any order |
 | GET    | `/api/v1/admin/orders` 🛡️ | Search all customers' orders           |
 | POST   | `/api/v1/admin/orders/{id}/pack` 🛡️ | Mark a placed order packed |
@@ -286,7 +299,7 @@ POST /api/v1/orders
 
 - Prices are the ones in the market's currency. The amounts are calculated as for the quote below, and `expectedTotal` is the total the customer was shown: when a price, the coupon or the delivery fee has moved since, the answer is 409 `Order.TotalChanged` and nothing is placed.
 - `Bangladesh` delivers to the country `BD` only, `International` to every other ISO 3166-1 alpha-2 code (400 on `address.country`).
-- The payment method must be one the market offers (`GET /api/v1/shop/settings`), otherwise 400 `Order.PaymentMethodNotAvailable`. Until a payment gateway is connected, that means `CashOnDelivery` in `Bangladesh` only.
+- The payment method must be one the market offers (`GET /api/v1/shop/settings`), otherwise 400 `Order.PaymentMethodNotAvailable`. An `Online` total below the smallest one the gateway setup allows is 400 `Order.BelowOnlineMinimum`.
 - A product with no price in the market is 400 `Product.NotSoldInMarket`. Not enough stock is 409. The same product sent twice is added up, and an order holds at most 100 items.
 - A coupon takes a percentage off the products, not the delivery fee, is valid for a period, and can be used a limited number of times. Development seeds `WELCOME10` and `FLASH25`.
 
@@ -326,7 +339,9 @@ The same product sent twice is added up into one line. A request holds at most 1
 
 An order moves `Placed` → `Packed` → `Shipped` → `Delivered`, one step at a time, or becomes `Cancelled`. Each admin step answers 204, also when it is sent again for the step the order is on, and 409 `Order.InvalidStatusChange` when it skips a step or goes back. Two changes to one order at the same moment: one gets 409 `Concurrency.Conflict` and can send it again. Packing is also 409 for an online order that isn't paid (`Order.NotPaid`) and for an order without an address (`Order.NoAddress`), which can only be cancelled. A customer can cancel only while the order is `Placed`; an admin can also cancel a packed or shipped one, for example when the delivery was refused. A paid order can't be cancelled, because there are no refunds (409 `Order.CannotCancel`). Orders carry `paidOnUtc`, `packedOnUtc`, `shippedOnUtc`, `deliveredOnUtc` and `cancelledOnUtc`, each null until then.
 
-Delivering a cash-on-delivery order records the cash collected: the order gets `paidOnUtc` and one payment for its total. Orders also return `payments`, oldest first, each with `id`, `status`, `reason`, `amount`, `currency` and `createdOnUtc`. The statuses are `Pending`, `Succeeded`, `Failed`, `Cancelled`, `NeedsAttention` and `Refunded`; only `Succeeded` occurs until online payments exist. `reason` says why an admin had to look at a payment and is null otherwise. A cash order has no payment until it is delivered.
+Delivering a cash-on-delivery order records the cash collected: the order gets `paidOnUtc` and one payment for its total. Orders also return `payments`, oldest first, each with `id`, `status`, `reason`, `gatewayId`, `amount`, `currency` and `createdOnUtc`. The statuses are `Pending`, `Succeeded`, `Failed`, `Cancelled`, `NeedsAttention` and `Refunded`. `reason` (why the shop has to look at a payment) and `gatewayId` (the gateway's id of it) are for admins: they are null in a customer's answers, where the status `NeedsAttention` says that the shop is looking at it. An admin gets them from `/admin/orders` and from an order read by id, not from their own list at `/orders`. A cash order has no payment until it is delivered.
+
+`POST /api/v1/orders/{id}/payments` starts one attempt to pay an online order and answers `{ "redirectUrl": "..." }`, the page to send the browser to. The attempt is `Pending`, for the order's total. It is 409 when the order is paid on delivery (`Order.NotPayableOnline`), already paid (`Order.AlreadyPaid`), cancelled (`Order.Cancelled`) or older than the payment window (`Order.PaymentWindowClosed`), 404 `Payment.NotAvailable` when no gateway is set up, and 503 `Payment.GatewayUnavailable` when the gateway gave no page: the order stays, and asking again makes a new attempt. Nothing yet records the outcome of a payment, so the order is not marked paid.
 
 **Changed for clients:** the statuses `StockConfirmed` and `Paid`, which no order ever had, are gone; a paid order is one with `paidOnUtc`.
 
@@ -363,6 +378,6 @@ POST /api/v1/reviews
 
 ### Errors
 
-A failed request returns an RFC 9457 `ProblemDetails` body (`application/problem+json`) with the matching HTTP status: 400 (validation or a request that can't be read, with a list of `{ code, detail }` in `errors`), 401 (not signed in, or invalid credentials), 403 (not allowed, or no `X-CSRF` header), 404 (not found), 409 (conflict, e.g. email already registered, or `Concurrency.Conflict` when another request changed the same data), 413 (the body or the picture is too large), 429 (rate limited), 503 (file storage is unavailable), or 500 (`Server.Failure`). The `code` field holds the error name, such as `Product.NotFound`, and is what clients should match on. The framework answers a wrong `Content-Type` (415) without a `code`, and an unknown route (404) or method (405) without a body. Numbers in a request body must be JSON numbers: `"5"` in place of `5` is a 400.
+A failed request returns an RFC 9457 `ProblemDetails` body (`application/problem+json`) with the matching HTTP status: 400 (validation or a request that can't be read, with a list of `{ code, detail }` in `errors`), 401 (not signed in, or invalid credentials), 403 (not allowed, or no `X-CSRF` header), 404 (not found), 409 (conflict, e.g. email already registered, or `Concurrency.Conflict` when another request changed the same data), 413 (the body or the picture is too large), 429 (rate limited), 503 (file storage or the payment gateway is unavailable), or 500 (`Server.Failure`). The `code` field holds the error name, such as `Product.NotFound`, and is what clients should match on. The framework answers a wrong `Content-Type` (415) without a `code`, and an unknown route (404) or method (405) without a body. Numbers in a request body must be JSON numbers: `"5"` in place of `5` is a 400.
 
 The OpenAPI document (`/openapi/v1.json`, Development only) describes every success and error body, so clients can generate their types from it.

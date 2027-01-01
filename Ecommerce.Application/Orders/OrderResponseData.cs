@@ -10,9 +10,11 @@ internal static class OrderResponseData
 {
     // The caller filters, sorts and pages. However many orders there are, this runs two queries:
     // one for the orders with their items and products, and one for their payments.
+    // forAdmin adds what only an admin sees of a payment.
     public static async Task<List<OrderResponse>> LoadAsync(
         IApplicationDbContext dbContext,
         IQueryable<Order> query,
+        bool forAdmin,
         CancellationToken cancellationToken)
     {
         List<Order> orders = await query
@@ -74,7 +76,8 @@ internal static class OrderResponseData
             {
                 Id = payment.Id.Value,
                 Status = payment.Status.ToString(),
-                Reason = payment.AttentionReason?.ToString(),
+                Reason = forAdmin ? payment.AttentionReason?.ToString() : null,
+                GatewayId = forAdmin ? payment.GatewayId : null,
                 Amount = payment.Amount.Amount,
                 Currency = payment.Amount.Currency.Code,
                 CreatedOnUtc = payment.CreatedOnUtc

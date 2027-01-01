@@ -49,7 +49,7 @@ internal sealed class SearchOrdersQueryHandler(IApplicationDbContext dbContext)
             .Skip((request.Page - 1) * request.PageSize)
             .Take(request.PageSize);
 
-        List<OrderResponse> items = await OrderResponseData.LoadAsync(dbContext, page, cancellationToken);
+        List<OrderResponse> items = await OrderResponseData.LoadAsync(dbContext, page, forAdmin: false, cancellationToken);
 
         return PagedList<OrderResponse>.Create(items, request.Page, request.PageSize, totalCount);
     }

@@ -4,7 +4,7 @@
 #
 # Variables deploy.sh writes: CONTAINER_NAME ROUTER SLOT API_IMAGE MIGRATIONS_IMAGE IMAGE_TAG PUBLIC_HOST
 # ASPNETCORE_ENVIRONMENT, plus the variable group's POSTGRES_* JWT_* REDIS_DATABASE (and API_MEM_LIMIT,
-# SEED_SAMPLE_CATALOG).
+# SEED_SAMPLE_CATALOG, SSLCOMMERZ_*, SHOP_URL, ONLINE_MINIMUM_*).
 services:
   api:
     image: ${API_IMAGE:?}:${IMAGE_TAG:?}
@@ -34,6 +34,14 @@ services:
       Jwt__SecretKey: ${JWT_SECRET_KEY:?}
       # true fills an empty products table with the sample catalog at startup. Unset or empty means off.
       SampleData__SeedCatalog: ${SEED_SAMPLE_CATALOG:-false}
+      # Online payment, through the gateway's sandbox only. Without a store id and password it isn't offered;
+      # with them the API refuses to start without the shop's address, or with another gateway address.
+      SslCommerz__StoreId: ${SSLCOMMERZ_STORE_ID:-}
+      SslCommerz__StorePassword: ${SSLCOMMERZ_STORE_PASSWORD:-}
+      SslCommerz__GatewayUrl: ${SSLCOMMERZ_GATEWAY_URL:-}
+      Payments__ShopUrl: ${SHOP_URL:-}
+      Payments__MinimumAmountBdt: ${ONLINE_MINIMUM_BDT:-}
+      Payments__MinimumAmountUsd: ${ONLINE_MINIMUM_USD:-}
       # Traefik's fixed address on the edge network (deploy/edge/compose.yml). Only it may set X-Forwarded-For,
       # so a client can not choose its own rate-limit IP.
       ForwardedHeaders__KnownProxies__0: 172.29.0.2
