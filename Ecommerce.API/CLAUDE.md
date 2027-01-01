@@ -88,6 +88,8 @@ Rules:
 | Update (PUT)          | 200: `Ok(new IdResponse(result.Value))`                                   |
 | Delete (DELETE)       | 200: `Ok(new IdResponse(result.Value))`; a picture: 204, no body          |
 | A step of an order (cancel, pack, ship, deliver) | 204, no body |
+| Start a payment (`POST orders/{id}/payments`) | 200: `Ok(result.Value)`, the gateway's page as `redirectUrl` |
+| The gateway's calls (`PaymentsController`) | `return`: 303 to the shop's page, no body; `ipn`: 200, no body |
 | Register / Login, refresh, logout | 200: `Ok(new IdResponse(result.Value))` / 204 with the auth cookies set or cleared, no body |
 
 ### Error responses

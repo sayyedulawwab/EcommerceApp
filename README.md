@@ -226,7 +226,7 @@ The payment methods are `CashOnDelivery` and `Online`. Every market offers `Onli
 
 The quote and placing an order below both use these settings.
 
-**Online payment** uses [SSLCommerz](https://developer.sslcommerz.com), and only its sandbox, which moves no money. It is off until these are set, as environment variables or user secrets:
+**Online payment** uses [SSLCommerz](https://developer.sslcommerz.com), and only its sandbox, which moves no money. It is off until these are set, as environment variables on the API's process or container, or as user secrets. `docker-compose.yml` passes none of them, so with Docker add them to the API's `environment` in a compose file of your own that isn't committed:
 
 | Variable | Meaning |
 | -------- | ------- |
