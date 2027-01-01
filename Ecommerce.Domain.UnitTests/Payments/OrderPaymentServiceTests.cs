@@ -1,0 +1,198 @@
+using Ecommerce.Domain.Orders;
+using Ecommerce.Domain.Payments;
+using Ecommerce.Domain.Products;
+using Ecommerce.Domain.Shared;
+using Ecommerce.Domain.UnitTests.Orders;
+using Ecommerce.Domain.Users;
+
+namespace Ecommerce.Domain.UnitTests.Payments;
+
+// The order's total is 100 BDT.
+public class OrderPaymentServiceTests
+{
+    private static readonly DateTime PlacedOnUtc = new(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);
+    private static readonly DateTime UtcNow = PlacedOnUtc.AddMinutes(5);
+
+    [Fact]
+    public void Record_Should_PayTheOrder_WhenTheAmountMatches()
+    {
+        (Order order, Payment payment) = Attempt();
+
+        OrderPaymentService.Record(order, payment, [Paid("BANK1")], UtcNow);
+
+        Assert.Equal(PaymentStatus.Succeeded, payment.Status);
+        Assert.Equal("BANK1", payment.GatewayId);
+        Assert.Equal(UtcNow, payment.UpdatedOnUtc);
+        Assert.Equal(UtcNow, order.PaidOnUtc);
+        Assert.Equal(OrderStatus.Placed, order.Status);
+    }
+
+    [Theory]
+    [InlineData(new[] { GatewayState.Failed }, PaymentStatus.Failed)]
+    [InlineData(new[] { GatewayState.Cancelled }, PaymentStatus.Cancelled)]
+    [InlineData(new[] { GatewayState.Cancelled, GatewayState.Failed }, PaymentStatus.Failed)]
+    [InlineData(new[] { GatewayState.Failed, GatewayState.Open }, PaymentStatus.Pending)]
+    [InlineData(new[] { GatewayState.Open }, PaymentStatus.Pending)]
+    [InlineData(new GatewayState[0], PaymentStatus.Pending)]
+    public void Record_Should_EndAnUnpaidAttempt_OnlyWhenNothingIsOpen(GatewayState[] states, PaymentStatus expected)
+    {
+        (Order order, Payment payment) = Attempt();
+
+        OrderPaymentService.Record(order, payment, [.. states.Select(state => new GatewayTransaction(state, 100m, "BDT", false, null))], UtcNow);
+
+        Assert.Equal(expected, payment.Status);
+        Assert.Null(order.PaidOnUtc);
+    }
+
+    // The customer can pay a page again after it failed.
+    [Theory]
+    [InlineData(GatewayState.Failed)]
+    [InlineData(GatewayState.Cancelled)]
+    public void Record_Should_PayTheOrder_WhenAnEndedAttemptIsPaidAfterAll(GatewayState state)
+    {
+        (Order order, Payment payment) = Attempt();
+        OrderPaymentService.Record(order, payment, [new GatewayTransaction(state, 100m, "BDT", false, null)], UtcNow);
+
+        OrderPaymentService.Record(order, payment, [Paid("BANK1")], UtcNow);
+
+        Assert.Equal(PaymentStatus.Succeeded, payment.Status);
+        Assert.NotNull(order.PaidOnUtc);
+    }
+
+    [Theory]
+    [InlineData(99, "BDT")]
+    [InlineData(100, "USD")]
+    [InlineData(null, "BDT")]
+    [InlineData(100, null)]
+    public void Record_Should_NotPay_WhenTheAmountOrCurrencyDiffers(int? amount, string? currency)
+    {
+        (Order order, Payment payment) = Attempt();
+
+        OrderPaymentService.Record(order, payment, [new GatewayTransaction(GatewayState.Paid, amount, currency, false, "BANK1")], UtcNow);
+
+        Assert.Equal(PaymentAttentionReason.AmountMismatch, payment.AttentionReason);
+        Assert.Null(order.PaidOnUtc);
+    }
+
+    [Fact]
+    public void Record_Should_HoldARiskyPayment()
+    {
+        (Order order, Payment payment) = Attempt();
+
+        OrderPaymentService.Record(order, payment, [Paid("BANK1") with { IsRisky = true }], UtcNow);
+
+        Assert.Equal(PaymentStatus.NeedsAttention, payment.Status);
+        Assert.Equal(PaymentAttentionReason.RiskHold, payment.AttentionReason);
+        Assert.Null(order.PaidOnUtc);
+    }
+
+    [Fact]
+    public void Record_Should_CallAPaymentOfACancelledOrderLate()
+    {
+        (Order order, Payment payment) = Attempt();
+        // No line's stock matters here.
+        typeof(Order).GetProperty(nameof(Order.Status))!.SetValue(order, OrderStatus.Cancelled);
+
+        OrderPaymentService.Record(order, payment, [Paid("BANK1")], UtcNow);
+
+        Assert.Equal(PaymentAttentionReason.LatePayment, payment.AttentionReason);
+        Assert.Null(order.PaidOnUtc);
+    }
+
+    [Fact]
+    public void Record_Should_CallAPaymentOfAPaidOrderADuplicate()
+    {
+        (Order order, Payment payment) = Attempt();
+        // Paid by another attempt.
+        typeof(Order).GetProperty(nameof(Order.PaidOnUtc))!.SetValue(order, PlacedOnUtc);
+
+        OrderPaymentService.Record(order, payment, [Paid("BANK2")], UtcNow);
+
+        Assert.Equal(PaymentAttentionReason.DuplicatePayment, payment.AttentionReason);
+        Assert.Equal(PlacedOnUtc, order.PaidOnUtc);
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void Record_Should_CallTwoPaymentsUnderOneReferenceADuplicate(bool bothRisky, bool paid)
+    {
+        (Order order, Payment payment) = Attempt();
+
+        OrderPaymentService.Record(
+            order, payment, [Paid("BANK1") with { IsRisky = bothRisky }, Paid("BANK2") with { IsRisky = bothRisky }], UtcNow);
+
+        Assert.Equal(PaymentAttentionReason.DuplicatePayment, payment.AttentionReason);
+        Assert.Equal(paid, order.PaidOnUtc is not null);
+    }
+
+    [Fact]
+    public void Record_Should_FlagASecondPayment_ThatAppearsAfterTheFirstWasRecorded()
+    {
+        (Order order, Payment payment) = Attempt();
+        OrderPaymentService.Record(order, payment, [Paid("BANK1")], UtcNow);
+
+        OrderPaymentService.Record(order, payment, [Paid("BANK2"), Paid("BANK1")], UtcNow.AddMinutes(1));
+
+        Assert.Equal(PaymentAttentionReason.DuplicatePayment, payment.AttentionReason);
+        Assert.Equal("BANK1", payment.GatewayId);
+        Assert.Equal(UtcNow, order.PaidOnUtc);
+    }
+
+    // Among several tries, the sound one decides.
+    [Fact]
+    public void Record_Should_PayTheOrder_WhenOneTryFailedAndAnotherPaid()
+    {
+        (Order order, Payment payment) = Attempt();
+
+        OrderPaymentService.Record(
+            order, payment, [new GatewayTransaction(GatewayState.Failed, 100m, "BDT", false, "BANK0"), Paid("BANK1")], UtcNow);
+
+        Assert.Equal(PaymentStatus.Succeeded, payment.Status);
+        Assert.Equal("BANK1", payment.GatewayId);
+    }
+
+    [Fact]
+    public void Record_Should_ChangeNothing_WhenItIsDecidedAgain()
+    {
+        (Order order, Payment payment) = Attempt();
+        OrderPaymentService.Record(order, payment, [Paid("BANK1")], UtcNow);
+
+        OrderPaymentService.Record(order, payment, [Paid("BANK1")], UtcNow.AddMinutes(1));
+
+        Assert.Equal(PaymentStatus.Succeeded, payment.Status);
+        Assert.Equal(UtcNow, payment.UpdatedOnUtc);
+        Assert.Equal(UtcNow, order.PaidOnUtc);
+    }
+
+    [Fact]
+    public void Record_Should_LeaveAPaymentThatNeedsAttentionToTheAdmin()
+    {
+        (Order order, Payment payment) = Attempt();
+        OrderPaymentService.Record(order, payment, [Paid("BANK1") with { IsRisky = true }], UtcNow);
+
+        OrderPaymentService.Record(order, payment, [Paid("BANK1")], UtcNow.AddMinutes(1));
+
+        Assert.Equal(PaymentAttentionReason.RiskHold, payment.AttentionReason);
+        Assert.Null(order.PaidOnUtc);
+    }
+
+    private static GatewayTransaction Paid(string gatewayId) => new(GatewayState.Paid, 100m, "BDT", false, gatewayId);
+
+    private static (Order Order, Payment Payment) Attempt()
+    {
+        Product keyboard = OrderPlacementServiceTests.CreateProduct(100m, Currency.Bdt, quantity: 10);
+        OrderCheckout checkout = OrderPlacementServiceTests.Checkout(Market.Bangladesh, fee: 0m, expectedTotal: 100m)
+            with { PaymentMethod = PaymentMethod.Online };
+
+        Order order = OrderPlacementService.Place(
+            UserId.New(),
+            [(keyboard.Id, 1)],
+            new Dictionary<ProductId, Product> { [keyboard.Id] = keyboard },
+            coupon: null,
+            checkout,
+            PlacedOnUtc).Value;
+
+        return (order, Payment.Start(order, TimeSpan.FromMinutes(30), PlacedOnUtc).Value);
+    }
+}

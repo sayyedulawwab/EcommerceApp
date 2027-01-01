@@ -15,6 +15,11 @@
 # Optional env: STRATEGY          bluegreen | recreate (default bluegreen)
 #               JWT_ISSUER JWT_AUDIENCE API_MEM_LIMIT
 #               SEED_SAMPLE_CATALOG   true = fill an empty products table with the sample catalog (default off)
+#               SSLCOMMERZ_STORE_ID SSLCOMMERZ_STORE_PASSWORD   the payment gateway's sandbox store (default:
+#                                 no online payment)
+#               SSLCOMMERZ_GATEWAY_URL   default https://sandbox.sslcommerz.com, the only address the API takes
+#               SHOP_URL          the shop's public address; required with a store
+#               ONLINE_MINIMUM_BDT ONLINE_MINIMUM_USD   smallest total paid online (default 10 and 1)
 #               SMOKE_INSECURE    true = no certificate check in the smoke test (Traefik's self-signed default
 #                                 certificate, before the server has a real one)
 #               API_IMAGE MIGRATIONS_IMAGE   local image names (default ecommerce-api, ecommerce-migrations)
@@ -39,6 +44,9 @@ done
 val() { local v="${!1-}"; printf '%s' "${v:-${2-}}"; } # value of variable $1, or default $2
 
 REQUIRED=(ENV_NAME IMAGE_TAG BUNDLE_DIR PUBLIC_HOST REDIS_DATABASE POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD JWT_SECRET_KEY)
+# Written to the release .env only when they have a value.
+OPTIONAL=(JWT_ISSUER JWT_AUDIENCE API_MEM_LIMIT SEED_SAMPLE_CATALOG
+  SSLCOMMERZ_STORE_ID SSLCOMMERZ_STORE_PASSWORD SSLCOMMERZ_GATEWAY_URL SHOP_URL ONLINE_MINIMUM_BDT ONLINE_MINIMUM_USD)
 for k in "${REQUIRED[@]}"; do
   [[ -n "$(val "$k")" ]] || die "$k is not set (add it to the environment's variable group)"
 done
@@ -66,6 +74,8 @@ KEEP_IMAGES=6 # newest image tags kept per image, on top of every tag a kept rel
 [[ "$KEEP_RELEASES" =~ ^[0-9]+$ ]] && ((KEEP_RELEASES >= 2)) || KEEP_RELEASES=2
 # The API refuses to start with a shorter key; failing here keeps the running release untouched.
 (($(printf '%s' "$(val JWT_SECRET_KEY)" | wc -c) >= 32)) || die "JWT_SECRET_KEY must be at least 32 bytes (openssl rand -base64 48)"
+# So does a gateway store without the shop's address, which the gateway sends the customer back to.
+[[ -z "$(val SSLCOMMERZ_STORE_ID)" || -z "$(val SSLCOMMERZ_STORE_PASSWORD)" || -n "$(val SHOP_URL)" ]] || die "SHOP_URL is required with a payment gateway store"
 
 ROUTER="ecommerce-api-$ENV_NAME" # Traefik router and service name, deploy.app label
 ENV_DIR="$DEPLOY_ROOT/$ENV_NAME"
@@ -204,7 +214,7 @@ for c in database-postgres cache-redis; do
     || die "$c is not healthy: check the infrastructure stack (deploy/host/install-infra.sh)"
 done
 # Values go into the .env single-quoted (taken literally by docker compose), so a ' or a line break can't be in one.
-for k in "${REQUIRED[@]}" JWT_ISSUER JWT_AUDIENCE API_MEM_LIMIT SEED_SAMPLE_CATALOG; do
+for k in "${REQUIRED[@]}" "${OPTIONAL[@]}"; do
   v="$(val "$k")"
   [[ "$v" != *"'"* && "$v" != *$'\n'* ]] || die "$k contains a ' or a line break, which the .env file can not hold"
 done
@@ -227,7 +237,7 @@ cp "$BUNDLE_DIR/app.compose.yml" "$NEW/"
     POSTGRES_PASSWORD "$(val POSTGRES_PASSWORD)" \
     JWT_SECRET_KEY "$(val JWT_SECRET_KEY)" \
     REDIS_DATABASE "$(val REDIS_DATABASE)"
-  for k in JWT_ISSUER JWT_AUDIENCE API_MEM_LIMIT SEED_SAMPLE_CATALOG; do
+  for k in "${OPTIONAL[@]}"; do
     if [[ -n "$(val "$k")" ]]; then printf "%s='%s'\n" "$k" "$(val "$k")"; fi
   done
 } >"$NEW/.env"

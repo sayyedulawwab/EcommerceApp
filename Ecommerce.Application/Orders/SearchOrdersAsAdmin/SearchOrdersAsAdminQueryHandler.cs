@@ -44,7 +44,7 @@ internal sealed class SearchOrdersAsAdminQueryHandler(IApplicationDbContext dbCo
             .Skip((request.Page - 1) * request.PageSize)
             .Take(request.PageSize);
 
-        List<OrderResponse> items = await OrderResponseData.LoadAsync(dbContext, page, cancellationToken);
+        List<OrderResponse> items = await OrderResponseData.LoadAsync(dbContext, page, forAdmin: true, cancellationToken);
 
         return PagedList<OrderResponse>.Create(items, request.Page, request.PageSize, totalCount);
     }

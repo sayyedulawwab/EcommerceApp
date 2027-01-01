@@ -27,6 +27,10 @@ Helpers/
   ShopImageSetup.cs               Uploads of the shop's own pictures, their rows and files
 {Module}/
   {Action}Tests.cs                One class per endpoint/action, e.g. Products/AddProductTests.cs, Orders/PlaceOrderTests.cs
+Payments/
+  FakeSslCommerz.cs               An HTTPS server on this machine that answers as the gateway's sandbox; the real gateway class talks to it
+  PaymentHost.cs                  A host with online payment set up against it, and the calls a customer and the gateway make
+  ActivityRecorder.cs             Keeps what a trace could hold, to show the store password is in none
 Migrations/
   {Migration}Tests.cs             A migration that changes existing data or fills a new column by default, run from the migration before it; or one that adds a row, run on a new database
 SampleData/
@@ -114,5 +118,5 @@ Rules:
 - A rule backed by a unique index gets a concurrency test: fire the same request several times with `Task.WhenAll` and assert one 2xx, the rest 409, and one row (`AddCategoryTests`, `AddCouponTests`).
 - The in-memory test server doesn't enforce body size limits. Tests of those run a host on Kestrel (`UseKestrel(0)`, `StartServer()`), as `Products/UploadSizeLimitTests` does.
 - `Auth/AccessTokenCookieTests` covers the real JWT path with the cookies `/api/v1/auth/login` sets: the cookie attributes, the user id claim reaching controllers, and that a valid token sent as a `Bearer` header is refused. `Auth/RefreshTokenTests` and `Users/GetCurrentUserTests` send real cookies too. Other tests use the `Test` scheme helpers.
-- The factory supplies what the app needs to start: a random `Jwt:SecretKey` per run, `PasswordHashing:WorkFactor` 10 (the lowest accepted, to keep logins fast) and `RateLimiting:Credentials:PermitLimit` and `RateLimiting:Tokens:PermitLimit` 100000. Tests that need other settings (`JwtStartupTests`, `RateLimitTests`) call `_factory.WithWebHostBuilder(...)` and `ConfigureAppConfiguration` for a separate host on the same containers.
+- The factory supplies what the app needs to start: a random `Jwt:SecretKey` per run, `PasswordHashing:WorkFactor` 10 (the lowest accepted, to keep logins fast) and `RateLimiting:Credentials:PermitLimit`, `RateLimiting:Tokens:PermitLimit` and `RateLimiting:PaymentCallbacks:PermitLimit` 100000. Tests that need other settings (`JwtStartupTests`, `RateLimitTests`) call `_factory.WithWebHostBuilder(...)` and `ConfigureAppConfiguration` for a separate host on the same containers.
 - `Auth/RefreshTokenTests` covers rotation, reuse detection (revokes all of the user's tokens), expired, unknown and missing tokens, cookies cleared on failure and logout, and logout.

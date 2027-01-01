@@ -6,6 +6,7 @@ using Ecommerce.Application.Orders.DeliverOrder;
 using Ecommerce.Application.Orders.GetOrderById;
 using Ecommerce.Application.Orders.PackOrder;
 using Ecommerce.Application.Orders.ShipOrder;
+using Ecommerce.Application.Payments.StartPayment;
 using Ecommerce.Application.Products.DeleteProduct;
 using FluentValidation.Results;
 
@@ -108,5 +109,21 @@ public class IdValidatorTests
         ValidationResult result = new DeliverOrderCommandValidator().Validate(new DeliverOrderCommand(Guid.Empty));
 
         ValidationAssert.HasSingleError(result, "Id");
+    }
+
+    [Fact]
+    public void StartPayment_Should_ReturnError_WhenOrderIdIsEmpty()
+    {
+        ValidationResult result = new StartPaymentCommandValidator().Validate(new StartPaymentCommand(Guid.CreateVersion7(), Guid.Empty));
+
+        ValidationAssert.HasSingleError(result, "Id");
+    }
+
+    [Fact]
+    public void StartPayment_Should_ReturnError_WhenUserIdIsEmpty()
+    {
+        ValidationResult result = new StartPaymentCommandValidator().Validate(new StartPaymentCommand(Guid.Empty, Guid.CreateVersion7()));
+
+        ValidationAssert.HasSingleError(result, nameof(StartPaymentCommand.UserId));
     }
 }

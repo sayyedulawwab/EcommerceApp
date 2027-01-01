@@ -18,7 +18,7 @@ internal sealed class GetOrderByIdQueryHandler(IApplicationDbContext dbContext)
             query = query.Where(order => order.UserId == new UserId(request.UserId));
         }
 
-        List<OrderResponse> orders = await OrderResponseData.LoadAsync(dbContext, query, cancellationToken);
+        List<OrderResponse> orders = await OrderResponseData.LoadAsync(dbContext, query, forAdmin: request.IsAdmin, cancellationToken);
 
         if (orders.Count == 0)
         {

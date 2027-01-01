@@ -46,6 +46,12 @@ public static class OrderPlacementService
             return Result.Failure<Order>(OrderErrors.TotalChanged);
         }
 
+        // The gateway takes no smaller payment, so the order could never be paid.
+        if (checkout.PaymentMethod == PaymentMethod.Online && quote.Total.Amount < checkout.OnlineMinimum)
+        {
+            return Result.Failure<Order>(OrderErrors.BelowOnlineMinimum);
+        }
+
         foreach (OrderQuoteLine line in quote.Lines)
         {
             Result removeStock = line.Product!.RemoveStock(line.Quantity, utcNow);

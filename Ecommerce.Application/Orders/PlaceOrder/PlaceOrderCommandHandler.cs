@@ -1,6 +1,8 @@
 ﻿using Ecommerce.Application.Abstractions.Data;
 using Ecommerce.Application.Abstractions.Messaging;
+using Ecommerce.Application.Abstractions.Payments;
 using Ecommerce.Application.Exceptions;
+using Ecommerce.Application.Payments;
 using Ecommerce.Application.Products;
 using Ecommerce.Application.Shop;
 using Ecommerce.Domain.Abstractions;
@@ -20,6 +22,8 @@ internal sealed class PlaceOrderCommandHandler(
     TimeProvider timeProvider,
     HybridCache cache,
     IOptions<ShopOptions> shopOptions,
+    IOptions<OnlinePaymentOptions> paymentOptions,
+    IPaymentGateway gateway,
     ILogger<PlaceOrderCommandHandler> logger)
     : ICommandHandler<PlaceOrderCommand, PlacedOrderResponse>
 {
@@ -153,7 +157,7 @@ internal sealed class PlaceOrderCommandHandler(
 
         PaymentMethod paymentMethod = Enum.Parse<PaymentMethod>(request.PaymentMethod);
 
-        if (!MarketPaymentMethods.For(market.Value).Contains(paymentMethod))
+        if (!MarketPaymentMethods.For(market.Value, gateway.IsAvailable).Contains(paymentMethod))
         {
             return Result.Failure<OrderCheckout>(OrderErrors.PaymentMethodNotAvailable);
         }
@@ -173,6 +177,7 @@ internal sealed class PlaceOrderCommandHandler(
             address.Value,
             shopOptions.Value.DeliveryFeeFor(market.Value),
             request.ExpectedTotal,
-            request.ClientOrderId);
+            request.ClientOrderId,
+            paymentOptions.Value.MinimumFor(market.Value));
     }
 }

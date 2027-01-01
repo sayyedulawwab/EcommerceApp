@@ -263,7 +263,8 @@ public sealed class IntegrationTestFactory
                     ["PasswordHashing:WorkFactor"] = "10",
                     // High enough that the many auth calls in these tests are never throttled. RateLimitTests lowers it.
                     ["RateLimiting:Credentials:PermitLimit"] = "100000",
-                    ["RateLimiting:Tokens:PermitLimit"] = "100000"
+                    ["RateLimiting:Tokens:PermitLimit"] = "100000",
+                    ["RateLimiting:PaymentCallbacks:PermitLimit"] = "100000"
                 }));
 
         builder.ConfigureServices(services =>
