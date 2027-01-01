@@ -64,7 +64,7 @@ Each module uses the same name in every layer (plural folders in Domain, Applica
 | `Coupons`    | `Coupon`              | Add, Edit, Delete, GetCoupons (admins only)               |
 | `Reviews`    | `Review`              | AddReview                                                |
 | `Users`      | `User`, `RefreshToken` | Register (command), Login (command → access + refresh token), Refresh, Logout (exposed via `AuthController`), GetCurrentUser (`UsersController`) |
-| `Shop`       | none                  | GetShopSettings (currency, delivery fee and payment methods per market, from configuration) |
+| `Shop`       | `ShopContent` (one row, added by its migration) | GetShopSettings (currency, delivery fee and payment methods per market, from configuration), GetShopContent, EditShopContent (admins only) |
 | `Shared`     | `Money`, `Currency`, `Market` | Value objects reused across aggregates           |
 
 ## Naming Conventions

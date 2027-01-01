@@ -1,5 +1,6 @@
 ﻿using Ecommerce.Application.Abstractions.Auth;
 using Ecommerce.Application.Abstractions.Emails;
+using Ecommerce.Domain.Shop;
 using Ecommerce.Infrastructure;
 using Ecommerce.Infrastructure.Auth;
 using Ecommerce.Infrastructure.Data;
@@ -39,6 +40,8 @@ public sealed class IntegrationTestFactory
     private DatabaseReset _databaseReset = default!;
 
     private DbConnection _connection = default!;
+
+    private ShopContent _migratedShopContent = default!;
 
     private const string SelectorScheme = "TestOrBearer";
 
@@ -89,6 +92,9 @@ public sealed class IntegrationTestFactory
 
         await db.Database.MigrateAsync();
 
+        // Kept as the migration wrote it, for the reset to put back.
+        _migratedShopContent = await db.ShopContent.AsNoTracking().SingleAsync();
+
         _connection = new NpgsqlConnection(ConnectionString);
 
         await _connection.OpenAsync();
@@ -101,6 +107,16 @@ public sealed class IntegrationTestFactory
         Emails.Clear();
 
         await _databaseReset.ResetAsync(_connection);
+
+        // The reset empties every table, also the one row a migration adds, which the app expects to be there.
+        await ExecuteScopeAsync(async sp =>
+        {
+            ApplicationDbContext db = sp.GetRequiredService<ApplicationDbContext>();
+
+            db.Add(_migratedShopContent);
+
+            await db.SaveChangesAsync();
+        });
 
         // A cached query result from an earlier test would hide the rows this test seeds.
         foreach (IServer server in _redisConnection.GetServers())

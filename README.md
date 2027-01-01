@@ -26,6 +26,7 @@ Before you deploy a tag's code anywhere, upgrade the packages that the error nam
 - **Orders:** ask what a cart costs in a market, place a cash-on-delivery order with an address for the signed-in user (with an optional coupon), cancel it until it is packed, and list the user's own orders; admins pack, ship, deliver and cancel orders
 - **Payments:** delivering a cash order records the cash as a payment, returned with the order
 - **Shop settings:** each market's currency, delivery fee and payment methods, readable by anyone
+- **Shop content:** the shop's name, headline, footer and three Markdown pages, readable by anyone and edited by admins
 - **Reviews:** rate (1–5) and comment on a product
 - **Users:** register, log in and read the signed-in user's profile (bcrypt-hashed passwords, 15-minute JWT access tokens and rotating refresh tokens in HttpOnly cookies, a CSRF header check, per-IP sliding-window rate limits on `/auth`, emails stored lowercase)
 
@@ -193,6 +194,12 @@ A product has a price in Bangladeshi taka (`priceBdt`), in US dollars (`priceUsd
 | Method | Route                   | Description                                        |
 | ------ | ----------------------- | -------------------------------------------------- |
 | GET    | `/api/v1/shop/settings` | Currency, delivery fee and payment methods per market |
+| GET    | `/api/v1/shop/content` | The shop's name, headline, footer text and its about, delivery and returns pages |
+| PUT    | `/api/v1/admin/shop/content` 🛡️ | Change them |
+
+`PUT` replaces all six texts and needs the `version` that `GET` returned with them. When the content was saved since, the answer is 409 `Content.Changed` and nothing is saved. The pages are Markdown, stored as typed: the API makes no HTML of them, so a client that renders them must not let HTML in them run. The name is at most 60 characters, the headline 120, the footer text 300 and each page 10,000; only the name and the headline are required. A new database starts with sample texts.
+
+Settings:
 
 ```json
 [

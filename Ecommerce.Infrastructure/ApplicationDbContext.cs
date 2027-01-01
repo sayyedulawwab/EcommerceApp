@@ -7,6 +7,7 @@ using Ecommerce.Domain.Orders;
 using Ecommerce.Domain.Payments;
 using Ecommerce.Domain.Products;
 using Ecommerce.Domain.Reviews;
+using Ecommerce.Domain.Shop;
 using Ecommerce.Domain.Users;
 using Ecommerce.Infrastructure.DomainEvents;
 using Microsoft.EntityFrameworkCore;
@@ -26,6 +27,7 @@ public sealed class ApplicationDbContext(DbContextOptions options, IDomainEvents
     public DbSet<Review> Reviews => Set<Review>();
     public DbSet<User> Users => Set<User>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<ShopContent> ShopContent => Set<ShopContent>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

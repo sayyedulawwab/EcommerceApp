@@ -24,7 +24,7 @@ Exceptions/    ConcurrencyException
     {...}Handler.cs
     {...}Validator.cs            commands only
     {Feature}Response.cs         feature-specific response, if any
-Shop/          ShopOptions (+ Validator), MarketPaymentMethods (which methods a market offers), GetShopSettings
+Shop/          ShopOptions (+ Validator), MarketPaymentMethods (which methods a market offers), GetShopSettings, GetShopContent, EditShopContent
 DependencyInjection.cs           AddApplication()
 ```
 

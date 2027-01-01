@@ -12,7 +12,7 @@ Shared/         Money, Currency, Market (cross-aggregate value objects)
                 Events/{Entity}CreatedDomainEvent.cs
 ```
 
-Modules: `Categories`, `Coupons`, `Products`, `Orders`, `Payments`, `Reviews`, `Users`.
+Modules: `Categories`, `Coupons`, `Products`, `Orders`, `Payments`, `Reviews`, `Shop`, `Users`.
 
 ---
 

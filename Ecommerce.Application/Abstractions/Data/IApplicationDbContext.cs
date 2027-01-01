@@ -4,6 +4,7 @@ using Ecommerce.Domain.Orders;
 using Ecommerce.Domain.Payments;
 using Ecommerce.Domain.Products;
 using Ecommerce.Domain.Reviews;
+using Ecommerce.Domain.Shop;
 using Ecommerce.Domain.Users;
 using Microsoft.EntityFrameworkCore;
 
@@ -22,6 +23,7 @@ public interface IApplicationDbContext
     DbSet<Review> Reviews { get; }
     DbSet<User> Users { get; }
     DbSet<RefreshToken> RefreshTokens { get; }
+    DbSet<ShopContent> ShopContent { get; }
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);
 }
