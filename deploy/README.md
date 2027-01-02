@@ -188,7 +188,7 @@ Pictures are stored in Amazon S3. Until this is set up, uploading one answers 50
 4. Set `STORAGE_PROVIDER=S3` and the four `S3_` variables in the environment's variable group, the secret key with `--secret true`. Deploy.
 5. Check it: upload a picture and read it. Open the object's URL from the S3 console in a browser that isn't signed in: it must answer `AccessDenied`. Then delete the picture.
 
-Wrong keys or a wrong bucket name don't fail `/health` or stop a start (except while `SEED_SAMPLE_CATALOG` is `true`, above): what stores or reads a picture fails.
+Wrong keys or a wrong bucket name don't fail `/health` or stop a start: what stores or reads a picture fails with a 500. A mistyped region can look like an outage instead: a 503, with a warning in the API's log.
 
 **The pipeline.** Pipelines > New pipeline > GitHub > this repo > Existing Azure Pipelines YAML file > `/azure-pipelines.yml`. The wizard names it after the repo; rename it to `Ecommerce CD` (⋮ > Rename/move), since GitHub Actions does the CI. Then, in its settings (Edit > ⋮ > Triggers > Pull request validation), make sure **Build pull requests from forks** is off. The first run asks to use the pool, the environments and the variable groups: **View > Permit**, for this pipeline only.
 
@@ -211,7 +211,7 @@ With a domain: point its DNS at the server, put the certificate in `/opt/edge/ce
 
 Nothing in the API makes a user an admin, and the accounts with a known password exist only in Development.
 
-1. Register normally (`POST /api/v1/auth/register`, [README](../README.md#auth)).
+1. Register normally (`POST /api/v1/auth/register`, [README](../README.md#auth)). It must answer with the new user's id. On a 409 the address already has an account that this registration didn't make: use another address, and don't run step 2 for that one.
 2. On the server, set the flag for that address, written in lowercase as the API stores it. Use the environment's `POSTGRES_USER` and `POSTGRES_DB`:
 
    ```bash

@@ -58,9 +58,16 @@ internal sealed class StorageStartup(
 
     private async Task CreateBucketAsync(CancellationToken cancellationToken)
     {
+        // The client can't tell the region from an emulator's address, and a bucket outside us-east-1 must name it.
+        var request = new PutBucketRequest
+        {
+            BucketName = storageOptions.Value.S3.Bucket,
+            BucketRegionName = storageOptions.Value.S3.Region
+        };
+
         try
         {
-            await services.GetRequiredService<IAmazonS3>().PutBucketAsync(storageOptions.Value.S3.Bucket, cancellationToken);
+            await services.GetRequiredService<IAmazonS3>().PutBucketAsync(request, cancellationToken);
         }
         catch (BucketAlreadyOwnedByYouException)
         {

@@ -68,6 +68,27 @@ public sealed class S3FileStorageTests : FileStorageContractTests, IAsyncLifetim
         Assert.True(deleted.IsSuccess);
     }
 
+    [Fact]
+    public async Task Startup_ShouldCreateTheBucketOnce_WhenTheRegionIsNotTheDefaultOne()
+    {
+        // Arrange
+        Dictionary<string, string?> settings = _factory.S3StorageSettings();
+        settings["Storage:S3:Bucket"] = $"region-{Guid.NewGuid()}";
+        settings["Storage:S3:Region"] = "ap-south-1";
+
+        // Act: the second host finds the bucket of the first.
+        await using WebApplicationFactory<Program> first = await CreateHostAsync(settings);
+        await using WebApplicationFactory<Program> second = await CreateHostAsync(settings);
+
+        using var content = new MemoryStream([1, 2, 3]);
+
+        Result saved = await second.Services.GetRequiredService<IFileStorage>()
+            .SaveAsync("key", content, "text/plain", TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.True(saved.IsSuccess);
+    }
+
     private async Task<WebApplicationFactory<Program>> CreateHostAsync(Dictionary<string, string?> settings)
     {
         // Starting a host seeds development data when it finds no users. Start it on an empty database
