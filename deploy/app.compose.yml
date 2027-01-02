@@ -4,7 +4,7 @@
 #
 # Variables deploy.sh writes: CONTAINER_NAME ROUTER SLOT API_IMAGE MIGRATIONS_IMAGE IMAGE_TAG PUBLIC_HOST
 # ASPNETCORE_ENVIRONMENT, plus the variable group's POSTGRES_* JWT_* REDIS_DATABASE (and API_MEM_LIMIT,
-# SEED_SAMPLE_CATALOG, SSLCOMMERZ_*, SHOP_URL, ONLINE_MINIMUM_*).
+# SEED_SAMPLE_CATALOG, SSLCOMMERZ_*, SHOP_HOST, ONLINE_MINIMUM_*).
 services:
   api:
     image: ${API_IMAGE:?}:${IMAGE_TAG:?}
@@ -39,7 +39,8 @@ services:
       SslCommerz__StoreId: ${SSLCOMMERZ_STORE_ID:-}
       SslCommerz__StorePassword: ${SSLCOMMERZ_STORE_PASSWORD:-}
       SslCommerz__GatewayUrl: ${SSLCOMMERZ_GATEWAY_URL:-}
-      Payments__ShopUrl: ${SHOP_URL:-}
+      # Empty without a shop host, not "https://".
+      Payments__ShopUrl: ${SHOP_HOST:+https://${SHOP_HOST}}
       Payments__MinimumAmountBdt: ${ONLINE_MINIMUM_BDT:-}
       Payments__MinimumAmountUsd: ${ONLINE_MINIMUM_USD:-}
       # Traefik's fixed address on the edge network (deploy/edge/compose.yml). Only it may set X-Forwarded-For,
@@ -77,6 +78,13 @@ services:
       - "traefik.http.routers.${ROUTER:?}.rule=Host(`${PUBLIC_HOST:?}`)"
       - "traefik.http.routers.${ROUTER:?}.entrypoints=websecure"
       - "traefik.http.routers.${ROUTER:?}.tls=true"
+      # /api/ on the shop's hostname goes to the same service. A router of its own, so the one above stays the
+      # same in the old and the new release while both run. An empty Host() is an error, and no request is for
+      # a .invalid name, so that stands in while there is no shop host.
+      - "traefik.http.routers.${ROUTER:?}-shop.rule=Host(`${SHOP_HOST:-unset.invalid}`) && PathPrefix(`/api/`)"
+      - "traefik.http.routers.${ROUTER:?}-shop.entrypoints=websecure"
+      - "traefik.http.routers.${ROUTER:?}-shop.tls=true"
+      - "traefik.http.routers.${ROUTER:?}-shop.service=${ROUTER:?}"
       - "traefik.http.services.${ROUTER:?}.loadbalancer.server.port=8080"
 
     logging:

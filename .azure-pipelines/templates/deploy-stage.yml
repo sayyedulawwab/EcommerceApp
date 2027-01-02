@@ -9,7 +9,7 @@
 #                                         JWT_SECRET_KEY (secret) PUBLIC_HOST REDIS_DATABASE;
 #                                         optional JWT_ISSUER JWT_AUDIENCE API_MEM_LIMIT SMOKE_INSECURE
 #                                         SEED_SAMPLE_CATALOG SSLCOMMERZ_STORE_ID
-#                                         SSLCOMMERZ_STORE_PASSWORD (secret) SSLCOMMERZ_GATEWAY_URL SHOP_URL
+#                                         SSLCOMMERZ_STORE_PASSWORD (secret) SSLCOMMERZ_GATEWAY_URL SHOP_HOST
 #                                         ONLINE_MINIMUM_BDT ONLINE_MINIMUM_USD
 #   environment     ecommerce-<envName>   checks: branch control (refs/heads/main), exclusive lock
 parameters:
@@ -84,6 +84,6 @@ stages:
                     SSLCOMMERZ_STORE_ID: $(SSLCOMMERZ_STORE_ID)
                     SSLCOMMERZ_STORE_PASSWORD: $(SSLCOMMERZ_STORE_PASSWORD)
                     SSLCOMMERZ_GATEWAY_URL: $(SSLCOMMERZ_GATEWAY_URL)
-                    SHOP_URL: $(SHOP_URL)
+                    SHOP_HOST: $(SHOP_HOST)
                     ONLINE_MINIMUM_BDT: $(ONLINE_MINIMUM_BDT)
                     ONLINE_MINIMUM_USD: $(ONLINE_MINIMUM_USD)

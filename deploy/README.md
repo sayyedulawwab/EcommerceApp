@@ -28,7 +28,7 @@ On GitHub, protect `main`: require a pull request and the `build-and-test` check
 | PostgreSQL, Redis, OpenTelemetry collector, Loki, Tempo, Prometheus, Grafana (not the Azurite in that file, a development emulator: `install-infra.sh` leaves it out) | `infra.compose.yml` | `/opt/ecommerce/infra`, shared by both environments |
 | The API, per environment | `deploy/app.compose.yml` | `/opt/ecommerce/<env>/releases/<time>_<tag>/`, `current` points at the running one |
 
-Both environments share PostgreSQL (a database each: `POSTGRES_DB`) and Redis (a database number each: `REDIS_DATABASE`, so their caches never mix). Traefik routes by hostname (`PUBLIC_HOST`) and only sends traffic to a container whose healthcheck (`GET /health` returns 200) passes. That needs PostgreSQL; a Redis outage only makes `/health` say `Degraded` (still 200), because the API can serve from the database without its cache, so containers keep their traffic. The API trusts `X-Forwarded-For` only from Traefik's fixed address, `172.29.0.2`.
+Both environments share PostgreSQL (a database each: `POSTGRES_DB`) and Redis (a database number each: `REDIS_DATABASE`, so their caches never mix). Traefik routes by hostname (`PUBLIC_HOST`, and `/api/` on `SHOP_HOST` when it is set) and only sends traffic to a container whose healthcheck (`GET /health` returns 200) passes. That needs PostgreSQL; a Redis outage only makes `/health` say `Degraded` (still 200), because the API can serve from the database without its cache, so containers keep their traffic. The API trusts `X-Forwarded-For` only from Traefik's fixed address, `172.29.0.2`.
 
 ## How a deploy works
 
@@ -40,7 +40,7 @@ Both environments share PostgreSQL (a database each: `POSTGRES_DB`) and Redis (a
 4. **Switch**, by strategy:
    - `bluegreen` (the default): the new container starts in the other slot (`blue`/`green`) next to the running one. Traefik balances across both once the new one is healthy; then the old one stops. No downtime. A release that never gets healthy is removed and the running one is never touched.
    - `recreate`: stop the running container, start the new one. A few seconds of downtime; if it fails, the previous release starts again.
-5. **Smoke test** through Traefik with the real hostname (`https://$PUBLIC_HOST/health` must return `Healthy`; `Degraded` fails it, since preflight found Redis healthy). If it fails, the old container starts again.
+5. **Smoke test** through Traefik with the real hostname (`https://$PUBLIC_HOST/health` must return `Healthy`; `Degraded` fails it, since preflight found Redis healthy; with `SHOP_HOST` set, `https://$SHOP_HOST/api/v1/shop/settings` must answer too). If it fails, the old container starts again.
 6. **Retention.** The newest 5 release folders per environment stay, and so do the 6 newest tags of each image plus every tag a kept release uses; older ones are removed.
 
 The running release keeps serving while migrations run, and with `bluegreen` the old and new release run side by side for a moment. So write each migration so the previous release still works with the new schema: add first, remove in a later release. Migrations are never reverted.
@@ -152,7 +152,7 @@ The same for `ecommerce-production` with `POSTGRES_DB=ecommerce_production`, `PU
 | `API_MEM_LIMIT` | no | container memory limit, default `512m` |
 | `SEED_SAMPLE_CATALOG` | no | `true` fills an empty `products` table with the sample catalog; `false`, unset or empty means off |
 | `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD` (secret) | no | the payment gateway's **sandbox** store; without both, online payment isn't offered |
-| `SHOP_URL` | with a store | the shop's public address, such as `https://shop.ecommerce.test`: the gateway sends the browser back there, so the shop must pass `/api` on to this API |
+| `SHOP_HOST` | with a store | the shop's hostname alone, such as `shop.ecommerce.test`, different per environment. Traefik sends `/api/` on it to this API; the rest of it answers 404 until a shop is deployed. The gateway sends the browser back to `https://<SHOP_HOST>` |
 | `SSLCOMMERZ_GATEWAY_URL` | no | default `https://sandbox.sslcommerz.com`, the only address the API accepts |
 | `ONLINE_MINIMUM_BDT`, `ONLINE_MINIMUM_USD` | no | smallest order total that can be paid online, default `10` and `1` |
 
@@ -164,17 +164,33 @@ No `'` and no line breaks in any value: they go into the release `.env` single-q
 
 ### 3. Calling the API
 
-Without a domain, point the two hostnames at the server in the hosts file of the machine you call from (`/etc/hosts`, or `C:\Windows\System32\drivers\etc\hosts`):
+Without a domain, point the API's hostnames, and the shop's if `SHOP_HOST` is set, at the server in the hosts file of the machine you call from (`/etc/hosts`, or `C:\Windows\System32\drivers\etc\hosts`):
 
 ```
-<server address>  api-staging.ecommerce.test  api.ecommerce.test
+<server address>  api-staging.ecommerce.test  api.ecommerce.test  shop-staging.ecommerce.test  shop.ecommerce.test
 ```
 
 ```bash
 curl -k https://api-staging.ecommerce.test/health    # -k: Traefik's self-signed default certificate
+curl -k https://shop-staging.ecommerce.test/api/v1/shop/settings    # the same API, on the shop's hostname
 ```
 
-With a domain: point its DNS at the server, put the certificate in `/opt/edge/certs`, list it in `deploy/edge/dynamic/tls.yml`, re-run `install-edge.sh`, and remove `SMOKE_INSECURE` from the variable groups.
+With a domain: point its DNS at the server, put the certificate in `/opt/edge/certs`, list it in `deploy/edge/dynamic/tls.yml`, re-run `install-edge.sh`, and remove `SMOKE_INSECURE` from the variable groups. The certificate must cover the shop's hostname too: set `SHOP_HOST` only once it does, or the smoke test fails the deploy.
+
+### 4. The first admin
+
+Nothing in the API makes a user an admin, and the accounts with a known password exist only in Development.
+
+1. Register normally (`POST /api/v1/auth/register`, [README](../README.md#auth)).
+2. On the server, set the flag for that address, written in lowercase as the API stores it. Use the environment's `POSTGRES_USER` and `POSTGRES_DB`:
+
+   ```bash
+   sudo docker exec database-postgres psql -U postgres -d ecommerce_staging \
+     -c "UPDATE users SET is_admin = true WHERE email = 'you@example.com';"
+   ```
+
+   It must answer `UPDATE 1`. `UPDATE 0` means no user has that address in this database.
+3. Log in again: the role is in the access token.
 
 ## Traefik does not start after a reboot
 
