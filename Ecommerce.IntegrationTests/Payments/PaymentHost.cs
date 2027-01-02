@@ -7,6 +7,7 @@ using Ecommerce.Application.Abstractions.Auth;
 using Ecommerce.Application.Abstractions.Payments;
 using Ecommerce.Application.Orders.GetOrderQuote;
 using Ecommerce.Domain.Categories;
+using Ecommerce.Domain.Coupons;
 using Ecommerce.Domain.Products;
 using Ecommerce.Domain.Users;
 using Ecommerce.Infrastructure;
@@ -125,10 +126,10 @@ internal sealed class PaymentHost : IAsyncDisposable
     }
 
     // A customer's new online order of 3 keyboards: 300 and the delivery fee of 100, in BDT. An international one
-    // is in USD, at the total the quote gives.
-    public async Task<PlacedOrder> PlaceOrderAsync(bool international = false)
+    // is in USD, at the total the quote gives. A coupon is one of 10 percent.
+    public async Task<PlacedOrder> PlaceOrderAsync(bool international = false, Coupon? coupon = null)
     {
-        (HttpResponseMessage response, User customer, Product keyboard) = await TryPlaceOrderAsync(international);
+        (HttpResponseMessage response, User customer, Product keyboard) = await TryPlaceOrderAsync(international, coupon);
         response.EnsureSuccessStatusCode();
 
         Guid id = (await response.Content.ReadFromJsonAsync<IdResponse>())!.Id;
@@ -136,7 +137,9 @@ internal sealed class PaymentHost : IAsyncDisposable
         return new PlacedOrder(id, customer, keyboard);
     }
 
-    public async Task<(HttpResponseMessage Response, User Customer, Product Keyboard)> TryPlaceOrderAsync(bool international = false)
+    public async Task<(HttpResponseMessage Response, User Customer, Product Keyboard)> TryPlaceOrderAsync(
+        bool international = false,
+        Coupon? coupon = null)
     {
         User customer = UserData.Create($"{Guid.NewGuid():N}@example.com");
         // A test may place two orders, and category names and codes are unique.
@@ -148,11 +151,22 @@ internal sealed class PaymentHost : IAsyncDisposable
         {
             ApplicationDbContext db = sp.GetRequiredService<ApplicationDbContext>();
             db.AddRange(customer, category, keyboard);
+
+            if (coupon is not null)
+            {
+                db.Add(coupon);
+            }
+
             await db.SaveChangesAsync();
         });
 
         using HttpClient client = ClientFor(customer.Id.Value);
         PlaceOrderRequest request = OrderData.Request(400m, (keyboard.Id.Value, 3)) with { PaymentMethod = "Online" };
+
+        if (coupon is not null)
+        {
+            request = request with { CouponCode = coupon.Code.Value, ExpectedTotal = 370m };
+        }
 
         if (international)
         {

@@ -23,7 +23,7 @@ Before you deploy a tag's code anywhere, upgrade the packages that the error nam
 - **Products:** add, edit, delete, get by id (with its specifications, pictures and reviews), and search with filtering (also by specification), sorting, paging and Redis caching (HybridCache: in-memory in front of Redis, cleared by tag), and the specification filters of a category with a count per value
 - **Product pictures:** up to 5 per product (JPEG, PNG or WebP, at most 5 MB), added and deleted by admins, readable by anyone
 - **Categories:** add, edit, delete, list, and get by id
-- **Orders:** ask what a cart costs in a market, place an order with an address for the signed-in user, paid on delivery or online (with an optional coupon), cancel it until it is packed, and list the user's own orders; admins pack, ship, deliver and cancel orders
+- **Orders:** ask what a cart costs in a market, place an order with an address for the signed-in user, paid on delivery or online (with an optional coupon), cancel it until it is packed, and list the user's own orders; an online order nobody pays is cancelled by itself; admins pack, ship, deliver and cancel orders
 - **Payments:** delivering a cash order records the cash as a payment, returned with the order; an online order is paid on SSLCommerz's page (sandbox only) and recorded after the API has asked the gateway about it, which it also does by itself when nobody comes back; admins close the payments that need a look
 - **Shop settings:** each market's currency, delivery fee and payment methods, readable by anyone
 - **Shop content:** the shop's name, headline, footer, three Markdown pages and an opening picture with price tags on products, readable by anyone and edited by admins
@@ -234,7 +234,7 @@ The quote and placing an order below both use these settings.
 | `Payments__ShopUrl` | required with a store: the shop's address, such as `https://shop.example.com`, which serves this API under `/api` |
 | `SslCommerz__GatewayUrl` | optional: `https://sandbox.sslcommerz.com` is the default and the only address accepted |
 | `Payments__MinimumAmountBdt`, `Payments__MinimumAmountUsd` | optional: the smallest total paid online, default 10 and 1 |
-| `Payments__WindowMinutes` | optional: how long after an order is placed a payment can still be started, default 30 |
+| `Payments__WindowMinutes` | optional: how long after an order is placed a payment can still be started, and how long an unpaid online order is kept before it is cancelled; 1 to 1440, default 30 |
 
 With a store set, the API refuses to start when the gateway address isn't the sandbox or the shop's address is missing. The gateway gets the amount, the currency, a random reference and a made-up customer, never the order's name, address, phone or email.
 
@@ -357,6 +357,8 @@ Anyone can post to them, so nothing they send is believed: only `tran_id`, our r
 - Paid, but something is off: `NeedsAttention`, with the `reason` `LatePayment` (the order was cancelled), `DuplicatePayment` (paid a second time), `AmountMismatch` or `RiskHold` (the gateway flagged it). The order is not marked paid, except that of two payments under one reference a sound one still pays it.
 
 A customer can pay and close the tab, and the gateway's notice may never arrive. So once a gateway is set up, the API itself asks about every `Pending` payment, also one of a cancelled order: every minute in the payment's first hour, then once an hour. Nothing else has to be scheduled. A payment that is a day old and still isn't paid becomes `Failed` with the gateway's next answer.
+
+An online order that nobody pays is then cancelled, and its stock and coupon use come back: 30 minutes (`Payments__WindowMinutes`) after it was placed, or after its latest payment started, so after twice that time at most. While the gateway doesn't answer about one of its payments, the order waits, and the API asks again every minute. An order with a `RiskHold` payment waits for an admin, and cash orders are never cancelled this way.
 
 An admin closes a payment that is `NeedsAttention`, with `{ "note": "..." }` of 1 to 500 characters. Both answer 204, and neither moves money or calls the gateway: the refund itself is made in the gateway's own panel. The payment keeps its `reason`.
 

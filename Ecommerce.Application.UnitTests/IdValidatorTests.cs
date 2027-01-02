@@ -3,6 +3,7 @@ using Ecommerce.Application.Coupons.DeleteCoupon;
 using Ecommerce.Application.Orders.CancelOrder;
 using Ecommerce.Application.Orders.CancelOrderAsAdmin;
 using Ecommerce.Application.Orders.DeliverOrder;
+using Ecommerce.Application.Orders.ExpireOrder;
 using Ecommerce.Application.Orders.GetOrderById;
 using Ecommerce.Application.Orders.PackOrder;
 using Ecommerce.Application.Orders.ShipOrder;
@@ -69,6 +70,14 @@ public class IdValidatorTests
         ValidationResult result = new CancelOrderAsAdminCommandValidator().Validate(new CancelOrderAsAdminCommand(Guid.Empty));
 
         ValidationAssert.HasSingleError(result, "Id");
+    }
+
+    [Fact]
+    public void ExpireOrder_Should_ReturnError_WhenOrderIdIsEmpty()
+    {
+        ValidationResult result = new ExpireOrderCommandValidator().Validate(new ExpireOrderCommand(Guid.Empty));
+
+        ValidationAssert.HasSingleError(result, nameof(ExpireOrderCommand.OrderId));
     }
 
     [Fact]

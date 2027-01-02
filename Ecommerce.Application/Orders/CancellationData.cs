@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Ecommerce.Application.Orders;
 
-// What cancelling an order changes besides the order, for the customer's cancel and the admin's.
+// What cancelling an order changes besides the order, for the customer's cancel, the admin's and an unpaid order's.
 internal static class CancellationData
 {
     public static async Task<(Dictionary<ProductId, Product> Products, Coupon? Coupon)> LoadAsync(

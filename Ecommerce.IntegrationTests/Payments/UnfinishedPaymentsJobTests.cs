@@ -61,7 +61,8 @@ public sealed class UnfinishedPaymentsJobTests
     public async Task Round_ShouldAskEachMinuteInTheFirstHour_ThenHourly()
     {
         // Arrange
-        await using PaymentHost payments = await PaymentHost.CreateAsync(_factory);
+        // A long window, so the order doesn't expire: its attempts are then asked about whenever they are pending.
+        await using PaymentHost payments = await PaymentHost.CreateAsync(_factory, settings: ("Payments:WindowMinutes", "1440"));
         await payments.StartPaymentAsync();
 
         // Act

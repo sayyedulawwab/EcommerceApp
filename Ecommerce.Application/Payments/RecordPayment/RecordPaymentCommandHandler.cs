@@ -37,7 +37,7 @@ internal sealed class RecordPaymentCommandHandler(
             return new RecordPaymentResponse();
         }
 
-        var response = new RecordPaymentResponse { OrderId = payment.OrderId.Value };
+        Guid paidOrderId = payment.OrderId.Value;
 
         // Asked once: deciding again after a conflict reads the order and the payment again, not the gateway.
         Result<IReadOnlyList<GatewayTransaction>> answer = await gateway.FindAsync(payment.Reference!, cancellationToken);
@@ -70,7 +70,7 @@ internal sealed class RecordPaymentCommandHandler(
                     logger.LogWarning("Payment {PaymentId} needs attention: {Reason}", payment.Id.Value, payment.AttentionReason);
                 }
 
-                return response;
+                return new RecordPaymentResponse { OrderId = paidOrderId, IsAnswered = answer.IsSuccess };
             }
             catch (ConcurrencyException)
             {
@@ -81,9 +81,9 @@ internal sealed class RecordPaymentCommandHandler(
             }
         }
 
-        logger.LogWarning("The payment of order {OrderId} kept changing; nothing is recorded", response.OrderId);
+        logger.LogWarning("The payment of order {OrderId} kept changing; nothing is recorded", paidOrderId);
 
-        return response;
+        return new RecordPaymentResponse { OrderId = paidOrderId };
     }
 
     private Task<Payment?> FindAsync(string reference, CancellationToken cancellationToken)

@@ -4,8 +4,8 @@ using Ecommerce.Domain.Payments;
 namespace Ecommerce.Domain.Orders;
 
 // Everything an online attempt does to itself and its order: starting it, the gateway's answer about it and an
-// admin's decision. Deciding twice on the same answer changes nothing more. Starting and paying write the order's
-// row, which has a concurrency token, so of two of them, or one and a cancellation, at the same moment only one
+// admin's decision. Deciding twice on the same answer changes nothing more. Starting, paying and holding a risky payment write
+// the order's row, which has a concurrency token, so of two of them, or one and a cancellation, at the same moment only one
 // can be saved. The gateway's answer is then decided again; a customer or an admin gets a conflict.
 public static class OrderPaymentService
 {
@@ -16,7 +16,7 @@ public static class OrderPaymentService
 
         if (attempt.IsSuccess)
         {
-            order.PaymentStarted(utcNow);
+            order.PaymentChanged(utcNow);
         }
 
         return attempt;
@@ -83,6 +83,7 @@ public static class OrderPaymentService
         else if (clean is null)
         {
             payment.Flag(PaymentAttentionReason.RiskHold, gatewayId, utcNow);
+            order.PaymentChanged(utcNow);
         }
         else
         {

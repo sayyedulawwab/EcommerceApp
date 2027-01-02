@@ -1,4 +1,6 @@
 using Ecommerce.Application.Abstractions.Messaging;
+using Ecommerce.Application.Exceptions;
+using Ecommerce.Application.Orders.ExpireOrder;
 using Ecommerce.Application.Payments.GetUnfinishedPayments;
 using Ecommerce.Application.Payments.RecordPayment;
 using Ecommerce.Domain.Abstractions;
@@ -10,8 +12,9 @@ using Microsoft.Extensions.Options;
 namespace Ecommerce.Infrastructure.Payments;
 
 // Asks the gateway about payments whose end this app was never told: the customer paid and closed the tab, and
-// the gateway's notice didn't arrive. Two instances can run at once during a deploy. Both may ask; the
-// concurrency tokens make sure that an answer is recorded once. Public, so that a test can run one round.
+// the gateway's notice didn't arrive. Then cancels the online orders nobody paid in time, which gives their stock
+// back. Two instances can run at once during a deploy. Both may ask and cancel; the concurrency tokens make sure
+// that it counts once. Public, so that a test can run one round.
 public sealed class UnfinishedPaymentsJob(
     IServiceScopeFactory scopeFactory,
     IOptions<SslCommerzOptions> options,
@@ -39,46 +42,89 @@ public sealed class UnfinishedPaymentsJob(
     // service stops the whole app.
     public async Task RunRoundAsync(CancellationToken cancellationToken)
     {
-        foreach (UnfinishedPaymentResponse payment in await FindAsync(cancellationToken))
+        UnfinishedPaymentsResponse unfinished = await FindAsync(cancellationToken);
+        var ordersWithoutAnswer = new HashSet<Guid>();
+
+        foreach (UnfinishedPaymentResponse payment in unfinished.Payments)
         {
-            await AskAsync(payment, cancellationToken);
+            if (!await AskAsync(payment, cancellationToken))
+            {
+                ordersWithoutAnswer.Add(payment.OrderId);
+            }
+        }
+
+        // An order that may be paid, for all we know, is left for the next round.
+        foreach (Guid orderId in unfinished.ExpiredOrderIds.Where(orderId => !ordersWithoutAnswer.Contains(orderId)))
+        {
+            await ExpireAsync(orderId, cancellationToken);
         }
     }
 
-    private async Task<IReadOnlyList<UnfinishedPaymentResponse>> FindAsync(CancellationToken cancellationToken)
+    private async Task<UnfinishedPaymentsResponse> FindAsync(CancellationToken cancellationToken)
     {
         try
         {
             await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
 
-            Result<IReadOnlyList<UnfinishedPaymentResponse>> payments = await scope.ServiceProvider
-                .GetRequiredService<IQueryHandler<GetUnfinishedPaymentsQuery, IReadOnlyList<UnfinishedPaymentResponse>>>()
+            Result<UnfinishedPaymentsResponse> unfinished = await scope.ServiceProvider
+                .GetRequiredService<IQueryHandler<GetUnfinishedPaymentsQuery, UnfinishedPaymentsResponse>>()
                 .HandleAsync(new GetUnfinishedPaymentsQuery(), cancellationToken);
 
-            return payments.Value;
+            return unfinished.Value;
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             logger.LogError(exception, "Could not look for unfinished payments; the next round tries again");
 
-            return [];
+            return new UnfinishedPaymentsResponse();
         }
     }
 
-    // A scope, and so a save, of its own for each: one that fails doesn't stop the others.
-    private async Task AskAsync(UnfinishedPaymentResponse payment, CancellationToken cancellationToken)
+    // Returns whether the gateway answered and the answer is saved. A scope, and so a save, of its own for each
+    // payment and order: one that fails doesn't stop the others.
+    private async Task<bool> AskAsync(UnfinishedPaymentResponse payment, CancellationToken cancellationToken)
     {
         try
         {
             await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
 
-            await scope.ServiceProvider
+            Result<RecordPaymentResponse> recorded = await scope.ServiceProvider
                 .GetRequiredService<ICommandHandler<RecordPaymentCommand, RecordPaymentResponse>>()
                 .HandleAsync(new RecordPaymentCommand(payment.Reference), cancellationToken);
+
+            return recorded.IsSuccess && recorded.Value.IsAnswered;
         }
         catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
         {
             logger.LogError(exception, "Could not finish payment {PaymentId}; the next round tries again", payment.Id);
+
+            return false;
+        }
+    }
+
+    private async Task ExpireAsync(Guid orderId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await using AsyncServiceScope scope = scopeFactory.CreateAsyncScope();
+
+            Result expired = await scope.ServiceProvider
+                .GetRequiredService<ICommandHandler<ExpireOrderCommand>>()
+                .HandleAsync(new ExpireOrderCommand(orderId), cancellationToken);
+
+            if (expired.IsFailure)
+            {
+                logger.LogWarning("Could not cancel unpaid order {OrderId}: {Error}", orderId, expired.Error.Name);
+            }
+        }
+        catch (ConcurrencyException exception)
+        {
+            // The order was paid or cancelled, or one of its products changed, at the same moment.
+            logger.LogInformation(exception, "Unpaid order {OrderId} changed meanwhile; the next round looks at it again", orderId);
+        }
+        catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            logger.LogError(exception, "Could not cancel unpaid order {OrderId}; the next round tries again", orderId);
         }
     }
 }
