@@ -27,7 +27,7 @@ Exceptions/    ConcurrencyException
     {...}Validator.cs            commands only
     {Feature}Response.cs         feature-specific response, if any
 Shop/          ShopOptions (+ Validator), MarketPaymentMethods (which methods a market offers), GetShopSettings, GetShopContent, EditShopContent, AddShopImage, GetShopImage
-Payments/      OnlinePaymentOptions (+ Validator), PaymentCallbackPaths (where the gateway comes back to), PaymentNoteRules (the note an admin closes a payment with), StartPayment, RecordPayment, MarkPaymentRefunded, AcceptPayment
+Payments/      OnlinePaymentOptions (+ Validator), PaymentCallbackPaths (where the gateway comes back to), PaymentNoteRules (the note an admin closes a payment with), StartPayment, RecordPayment, GetUnfinishedPayments (the attempts to ask the gateway about now), MarkPaymentRefunded, AcceptPayment
 DependencyInjection.cs           AddApplication()
 ```
 

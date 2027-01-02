@@ -11,6 +11,7 @@ using Ecommerce.Domain.Products;
 using Ecommerce.Domain.Users;
 using Ecommerce.Infrastructure;
 using Ecommerce.Infrastructure.Auth;
+using Ecommerce.Infrastructure.Payments;
 using Ecommerce.IntegrationTests.Helpers;
 using Ecommerce.IntegrationTests.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
@@ -43,6 +44,8 @@ internal sealed class PaymentHost : IAsyncDisposable
     public FakeSslCommerz Gateway { get; } = new();
 
     public CapturingLoggerProvider Logs { get; } = new();
+
+    public AdjustableClock Clock { get; } = new();
 
     // New for every host: no password is written down anywhere.
     public string StorePassword { get; } = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
@@ -88,6 +91,8 @@ internal sealed class PaymentHost : IAsyncDisposable
                 services.Configure<HttpClientFactoryOptions>(nameof(IPaymentGateway), client =>
                     client.HttpMessageHandlerBuilderActions.Add(handler =>
                         payments.Gateway.Redirect((SocketsHttpHandler)handler.PrimaryHandler)));
+
+                services.AddSingleton<TimeProvider>(payments.Clock);
 
                 if (interceptor is not null)
                 {
@@ -210,6 +215,20 @@ internal sealed class PaymentHost : IAsyncDisposable
         ]);
 
         return await client.PostAsync($"/api/v1/payments/sslcommerz/{action}", form);
+    }
+
+    // What the app does every minute about payments nobody finished.
+    public async Task RunJobAsync()
+    {
+        using UnfinishedPaymentsJob job = ActivatorUtilities.CreateInstance<UnfinishedPaymentsJob>(_host.Services);
+
+        await job.RunRoundAsync(CancellationToken.None);
+    }
+
+    public async Task RunJobAfterAsync(TimeSpan time)
+    {
+        Clock.Advance(time);
+        await RunJobAsync();
     }
 
     public async ValueTask DisposeAsync()

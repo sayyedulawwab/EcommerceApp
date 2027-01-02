@@ -275,6 +275,68 @@ public class OrderPaymentServiceTests
         Assert.Null(payment.Note);
     }
 
+    [Theory]
+    [InlineData(23 * 60 + 59, PaymentStatus.Pending)]
+    [InlineData(24 * 60, PaymentStatus.Failed)]
+    public void Record_Should_FailAnAttemptThatIsADayOld_WhenNothingIsPaid(int ageInMinutes, PaymentStatus expected)
+    {
+        DateTime utcNow = PlacedOnUtc.AddMinutes(ageInMinutes);
+        (Order order, Payment stillOpen) = Attempt();
+        (Order otherOrder, Payment unknownToTheGateway) = Attempt();
+
+        OrderPaymentService.Record(order, stillOpen, [new GatewayTransaction(GatewayState.Open, 100m, "BDT", false, null)], utcNow);
+        OrderPaymentService.Record(otherOrder, unknownToTheGateway, [], utcNow);
+
+        Assert.Equal(expected, stillOpen.Status);
+        Assert.Equal(expected, unknownToTheGateway.Status);
+    }
+
+    [Fact]
+    public void Record_Should_PayTheOrder_WhenAnAttemptThatIsADayOldIsPaid()
+    {
+        (Order order, Payment payment) = Attempt();
+
+        OrderPaymentService.Record(order, payment, [Paid("BANK1")], PlacedOnUtc.AddDays(1));
+
+        Assert.Equal(PaymentStatus.Succeeded, payment.Status);
+    }
+
+    // Minutes since the attempt started, and when it was last asked about.
+    [Theory]
+    [InlineData(0, null, false)]
+    [InlineData(1, null, true)]
+    [InlineData(2, 1, true)]
+    [InlineData(59, 58, true)]
+    [InlineData(60, 59, false)]
+    [InlineData(118, 59, false)]
+    [InlineData(119, 59, true)]
+    [InlineData(60, null, true)]
+    [InlineData(3 * 24 * 60, 3 * 24 * 60 - 59, false)]
+    [InlineData(3 * 24 * 60, 3 * 24 * 60 - 60, true)]
+    public void IsDueToBeAsked_Should_BeEachTimeInTheFirstHour_ThenHourly(int age, int? lastAsked, bool expected)
+    {
+        (_, Payment payment) = Attempt();
+
+        if (lastAsked is not null)
+        {
+            payment.Asked(PlacedOnUtc.AddMinutes(lastAsked.Value));
+        }
+
+        Assert.Equal(expected, payment.IsDueToBeAsked(PlacedOnUtc.AddMinutes(age)));
+    }
+
+    [Fact]
+    public void Asked_Should_ChangeNothing_WhenTheAttemptEnded()
+    {
+        (Order order, Payment payment) = Attempt();
+        OrderPaymentService.Record(order, payment, [Paid("BANK1")], UtcNow);
+
+        payment.Asked(UtcNow);
+
+        Assert.Null(payment.LastAskedOnUtc);
+        Assert.False(payment.IsDueToBeAsked(UtcNow));
+    }
+
     private static PaymentNote Note(string value) => PaymentNote.Create(value).Value;
 
     private static void AssertStillUnpaid(Order order, Payment payment, PaymentStatus status)

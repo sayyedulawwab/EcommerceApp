@@ -258,6 +258,10 @@ namespace Ecommerce.Infrastructure.Migrations
                         .HasColumnType("character varying(100)")
                         .HasColumnName("gateway_id");
 
+                    b.Property<DateTime?>("LastAskedOnUtc")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("last_asked_on_utc");
+
                     b.Property<int>("Method")
                         .HasColumnType("integer")
                         .HasColumnName("method");

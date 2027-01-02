@@ -123,11 +123,16 @@ public static class OrderPaymentService
     }
 
     // Failed or cancelled counts only when nothing under the reference is still open. No entry at all says
-    // nothing: the customer may not have reached the gateway yet.
+    // nothing: the customer may not have reached the gateway yet. After a day both mean that nobody will pay.
     private static void CloseWhenOver(Payment payment, IReadOnlyList<GatewayTransaction> transactions, DateTime utcNow)
     {
         if (transactions.Count == 0 || transactions.Any(transaction => transaction.State == GatewayState.Open))
         {
+            if (payment.IsGivenUp(utcNow))
+            {
+                payment.Close(PaymentStatus.Failed, utcNow);
+            }
+
             return;
         }
 

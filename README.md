@@ -24,7 +24,7 @@ Before you deploy a tag's code anywhere, upgrade the packages that the error nam
 - **Product pictures:** up to 5 per product (JPEG, PNG or WebP, at most 5 MB), added and deleted by admins, readable by anyone
 - **Categories:** add, edit, delete, list, and get by id
 - **Orders:** ask what a cart costs in a market, place an order with an address for the signed-in user, paid on delivery or online (with an optional coupon), cancel it until it is packed, and list the user's own orders; admins pack, ship, deliver and cancel orders
-- **Payments:** delivering a cash order records the cash as a payment, returned with the order; an online order is paid on SSLCommerz's page (sandbox only) and recorded after the API has asked the gateway about it; admins close the payments that need a look
+- **Payments:** delivering a cash order records the cash as a payment, returned with the order; an online order is paid on SSLCommerz's page (sandbox only) and recorded after the API has asked the gateway about it, which it also does by itself when nobody comes back; admins close the payments that need a look
 - **Shop settings:** each market's currency, delivery fee and payment methods, readable by anyone
 - **Shop content:** the shop's name, headline, footer, three Markdown pages and an opening picture with price tags on products, readable by anyone and edited by admins
 - **Reviews:** rate (1–5) and comment on a product
@@ -355,6 +355,8 @@ Anyone can post to them, so nothing they send is believed: only `tran_id`, our r
 - Paid, with the asked amount and currency: the payment is `Succeeded` and the order gets `paidOnUtc`, in one save.
 - Failed or cancelled: recorded as such, and the customer can start another attempt. Still open, unknown or no answer: nothing changes.
 - Paid, but something is off: `NeedsAttention`, with the `reason` `LatePayment` (the order was cancelled), `DuplicatePayment` (paid a second time), `AmountMismatch` or `RiskHold` (the gateway flagged it). The order is not marked paid, except that of two payments under one reference a sound one still pays it.
+
+A customer can pay and close the tab, and the gateway's notice may never arrive. So once a gateway is set up, the API itself asks about every `Pending` payment, also one of a cancelled order: every minute in the payment's first hour, then once an hour. Nothing else has to be scheduled. A payment that is a day old and still isn't paid becomes `Failed` with the gateway's next answer.
 
 An admin closes a payment that is `NeedsAttention`, with `{ "note": "..." }` of 1 to 500 characters. Both answer 204, and neither moves money or calls the gateway: the refund itself is made in the gateway's own panel. The payment keeps its `reason`.
 

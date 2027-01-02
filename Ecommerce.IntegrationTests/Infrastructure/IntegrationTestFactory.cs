@@ -4,6 +4,7 @@ using Ecommerce.Domain.Shop;
 using Ecommerce.Infrastructure;
 using Ecommerce.Infrastructure.Auth;
 using Ecommerce.Infrastructure.Data;
+using Ecommerce.Infrastructure.Payments;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Hosting;
@@ -280,6 +281,9 @@ public sealed class IntegrationTestFactory
 
             services.RemoveAll<IEmailService>();
             services.AddSingleton<IEmailService>(Emails);
+
+            // It would change payments while a test looks at them. A test of the job runs a round itself (PaymentHost).
+            services.Remove(services.Single(service => service.ImplementationType == typeof(UnfinishedPaymentsJob)));
 
             // Cache only in Redis, which ResetDatabaseAsync flushes. With the in-memory layer on, a search
             // cached by one test was still served to the next one on the CI runners, despite the reset.
