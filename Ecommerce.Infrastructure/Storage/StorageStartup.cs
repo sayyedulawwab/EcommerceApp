@@ -1,3 +1,5 @@
+using Amazon.S3;
+using Amazon.S3.Model;
 using Azure.Storage.Blobs;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -30,6 +32,20 @@ internal sealed class StorageStartup(
             return;
         }
 
+        if (storageOptions.Value.Provider == StorageOptions.AzureProvider)
+        {
+            await CreateContainerAsync(cancellationToken);
+        }
+        // An S3 emulator starts without the bucket too. A bucket on AWS is made by hand, by someone whose
+        // key may do that: the app's key may not.
+        else if (storageOptions.Value.S3.ServiceUrl is not null)
+        {
+            await CreateBucketAsync(cancellationToken);
+        }
+    }
+
+    private async Task CreateContainerAsync(CancellationToken cancellationToken)
+    {
         try
         {
             await services.GetRequiredService<BlobContainerClient>().CreateIfNotExistsAsync(cancellationToken: cancellationToken);
@@ -37,6 +53,29 @@ internal sealed class StorageStartup(
         catch (Exception exception) when (AzureBlobFileStorage.IsUnavailable(exception, cancellationToken))
         {
             logger.LogWarning(exception, "Could not create the file storage container. Start the storage and restart the app");
+        }
+    }
+
+    private async Task CreateBucketAsync(CancellationToken cancellationToken)
+    {
+        // The client can't tell the region from an emulator's address, and a bucket outside us-east-1 must name it.
+        var request = new PutBucketRequest
+        {
+            BucketName = storageOptions.Value.S3.Bucket,
+            BucketRegionName = storageOptions.Value.S3.Region
+        };
+
+        try
+        {
+            await services.GetRequiredService<IAmazonS3>().PutBucketAsync(request, cancellationToken);
+        }
+        catch (BucketAlreadyOwnedByYouException)
+        {
+            // Left from an earlier start.
+        }
+        catch (Exception exception) when (S3FileStorage.IsUnavailable(exception, cancellationToken))
+        {
+            logger.LogWarning(exception, "Could not create the file storage bucket. Start the storage and restart the app");
         }
     }
 

@@ -2,6 +2,7 @@ using System.Text;
 using Ecommerce.Application.Abstractions.Storage;
 using Ecommerce.Domain.Abstractions;
 using Ecommerce.IntegrationTests.Infrastructure;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Ecommerce.IntegrationTests.Storage;
@@ -17,7 +18,10 @@ public abstract class FileStorageContractTests
         _factory = factory;
     }
 
-    private IFileStorage Storage => _factory.Services.GetRequiredService<IFileStorage>();
+    // The host that stores files with the provider under test: the factory's own, unless a class sets up another.
+    protected virtual WebApplicationFactory<Program> Host => _factory;
+
+    private IFileStorage Storage => Host.Services.GetRequiredService<IFileStorage>();
 
     [Fact]
     public async Task OpenRead_ShouldReturnTheSavedBytesAndContentType_WhenTheFileWasSaved()

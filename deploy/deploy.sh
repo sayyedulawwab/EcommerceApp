@@ -18,8 +18,13 @@
 #               SSLCOMMERZ_STORE_ID SSLCOMMERZ_STORE_PASSWORD   the payment gateway's sandbox store (default:
 #                                 no online payment)
 #               SSLCOMMERZ_GATEWAY_URL   default https://sandbox.sslcommerz.com, the only address the API takes
-#               SHOP_URL          the shop's public address; required with a store
+#               SHOP_HOST         the shop's hostname, without https://: /api/ on it goes to the API too, and the
+#                                 gateway sends the customer back to https://<it>; required with a store
 #               ONLINE_MINIMUM_BDT ONLINE_MINIMUM_USD   smallest total paid online (default 10 and 1)
+#               STORAGE_PROVIDER  S3 = store files in S3, which needs the four S3_ variables below (default:
+#                                 no file storage)
+#               S3_BUCKET S3_REGION S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY
+#               S3_SERVICE_URL    the address of an S3 emulator; leave unset for AWS
 #               SMOKE_INSECURE    true = no certificate check in the smoke test (Traefik's self-signed default
 #                                 certificate, before the server has a real one)
 #               API_IMAGE MIGRATIONS_IMAGE   local image names (default ecommerce-api, ecommerce-migrations)
@@ -46,7 +51,8 @@ val() { local v="${!1-}"; printf '%s' "${v:-${2-}}"; } # value of variable $1, o
 REQUIRED=(ENV_NAME IMAGE_TAG BUNDLE_DIR PUBLIC_HOST REDIS_DATABASE POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD JWT_SECRET_KEY)
 # Written to the release .env only when they have a value.
 OPTIONAL=(JWT_ISSUER JWT_AUDIENCE API_MEM_LIMIT SEED_SAMPLE_CATALOG
-  SSLCOMMERZ_STORE_ID SSLCOMMERZ_STORE_PASSWORD SSLCOMMERZ_GATEWAY_URL SHOP_URL ONLINE_MINIMUM_BDT ONLINE_MINIMUM_USD)
+  SSLCOMMERZ_STORE_ID SSLCOMMERZ_STORE_PASSWORD SSLCOMMERZ_GATEWAY_URL SHOP_HOST ONLINE_MINIMUM_BDT ONLINE_MINIMUM_USD
+  STORAGE_PROVIDER S3_BUCKET S3_REGION S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY S3_SERVICE_URL)
 for k in "${REQUIRED[@]}"; do
   [[ -n "$(val "$k")" ]] || die "$k is not set (add it to the environment's variable group)"
 done
@@ -55,6 +61,7 @@ ENV_NAME="$(val ENV_NAME)"
 IMAGE_TAG="$(val IMAGE_TAG)"
 BUNDLE_DIR="$(val BUNDLE_DIR)"
 PUBLIC_HOST="$(val PUBLIC_HOST)"
+SHOP_HOST="$(val SHOP_HOST)"
 STRATEGY="$(val STRATEGY bluegreen)"
 SMOKE_INSECURE="$(val SMOKE_INSECURE false)"
 SEED_SAMPLE_CATALOG="$(val SEED_SAMPLE_CATALOG false)"
@@ -75,7 +82,19 @@ KEEP_IMAGES=6 # newest image tags kept per image, on top of every tag a kept rel
 # The API refuses to start with a shorter key; failing here keeps the running release untouched.
 (($(printf '%s' "$(val JWT_SECRET_KEY)" | wc -c) >= 32)) || die "JWT_SECRET_KEY must be at least 32 bytes (openssl rand -base64 48)"
 # So does a gateway store without the shop's address, which the gateway sends the customer back to.
-[[ -z "$(val SSLCOMMERZ_STORE_ID)" || -z "$(val SSLCOMMERZ_STORE_PASSWORD)" || -n "$(val SHOP_URL)" ]] || die "SHOP_URL is required with a payment gateway store"
+[[ -z "$(val SSLCOMMERZ_STORE_ID)" || -z "$(val SSLCOMMERZ_STORE_PASSWORD)" || -n "$SHOP_HOST" ]] || die "SHOP_HOST is required with a payment gateway store"
+# And file storage that is set up by halves.
+case "$(val STORAGE_PROVIDER)" in
+  "") ;;
+  S3)
+    for k in S3_BUCKET S3_REGION S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY; do
+      [[ -n "$(val "$k")" ]] || die "$k is required when STORAGE_PROVIDER is S3"
+    done
+    ;;
+  *) die "STORAGE_PROVIDER must be S3, or unset to run without file storage" ;;
+esac
+# It goes into a Traefik rule and behind https://, so nothing but a hostname fits.
+[[ "$SHOP_HOST" =~ ^[A-Za-z0-9.-]*$ ]] || die "SHOP_HOST must be a hostname alone, without https://, a port or a path"
 
 ROUTER="ecommerce-api-$ENV_NAME" # Traefik router and service name, deploy.app label
 ENV_DIR="$DEPLOY_ROOT/$ENV_NAME"
@@ -115,14 +134,14 @@ wait_healthy() {
 
 # Through the local Traefik with the real hostname, so routing and TLS are checked too, before any DNS
 # or hosts entry points at the server.
-smoke() {
-  local url="https://$PUBLIC_HOST/health" body i
-  local -a opts=(-sS --fail-with-body --max-time 20 --resolve "$PUBLIC_HOST:443:127.0.0.1")
+answers() { # host, path, the body it must answer (any, when left out)
+  local url="https://$1$2" expected="${3-}" body i
+  local -a opts=(-sS --fail-with-body --max-time 20 --resolve "$1:443:127.0.0.1")
   [[ "$SMOKE_INSECURE" == true ]] && opts+=(-k)
   echo "Smoke test: $url (certificate check $([[ "$SMOKE_INSECURE" == true ]] && echo OFF || echo ON))"
   for i in 1 2 3 4 5 6; do
     if body="$(curl "${opts[@]}" "$url" 2>&1)"; then
-      if [[ "$body" == Healthy ]]; then
+      if [[ -z "$expected" || "$body" == "$expected" ]]; then
         echo "Smoke OK"
         return 0
       fi
@@ -135,6 +154,12 @@ smoke() {
   return 1
 }
 
+# The API's hostname, and /api/ on the shop's when it has one. The settings read needs no sign-in.
+smoke() {
+  answers "$PUBLIC_HOST" /health Healthy || return 1
+  [[ -z "$SHOP_HOST" ]] || answers "$SHOP_HOST" /api/v1/shop/settings
+}
+
 diagnostics() {
   echo "--- DIAGNOSTICS ---"
   compose "$1" ps -a || true
@@ -145,7 +170,9 @@ diagnostics() {
     docker logs --tail 100 "$cid" 2>&1 || true
   fi
   # Traefik's access log names the router ("ecommerce-api-staging@docker"), its errors may name the host.
-  docker logs --since 10m traefik 2>&1 | grep -F -e "$PUBLIC_HOST" -e "$ROUTER@" | tail -n 20 || true
+  local -a names=(-e "$PUBLIC_HOST" -e "$ROUTER@" -e "$ROUTER-shop@")
+  [[ -n "$SHOP_HOST" ]] && names+=(-e "$SHOP_HOST")
+  docker logs --since 10m traefik 2>&1 | grep -F "${names[@]}" | tail -n 20 || true
 }
 
 retention() {
@@ -193,6 +220,7 @@ cat <<EOF
  Strategy    : $STRATEGY   (new slot: $SLOT, container $ROUTER-$SLOT)
  Images      : $API_IMAGE:$IMAGE_TAG, $MIGRATIONS_IMAGE:$IMAGE_TAG
  Smoke URL   : https://$PUBLIC_HOST/health
+ Shop host   : ${SHOP_HOST:-(none)}
  Release     : $NEW
  Previous    : ${PREV:-(none, first deploy)}${PREV:+ (slot $(slot_of "$PREV"), $([[ -n "$PREV_RUNNING" ]] && echo running || echo stopped))}
 ==========================================

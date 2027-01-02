@@ -35,7 +35,7 @@ Before you deploy a tag's code anywhere, upgrade the packages that the error nam
 - **.NET 10**, ASP.NET Core controllers, API versioning (`/api/v1/...`)
 - **PostgreSQL** with **EF Core** (write side and migrations) and **Dapper** (read-side queries)
 - **Redis** for caching
-- **Azure Blob Storage** for files (Azurite locally), behind `IFileStorage`, for product pictures and the shop's opening picture
+- **Amazon S3** or **Azure Blob Storage** for files (Azurite locally), behind `IFileStorage`, for product pictures and the shop's opening picture
 - **FluentValidation**, **Scrutor** (handler registration and decorators)
 - **Microsoft.Extensions.Logging** and **OpenTelemetry**, exported through an OTLP collector to Loki, Tempo and Prometheus, and viewed in Grafana
 - **xUnit**, **Testcontainers**, **Respawn**, **ArchUnitNET**
@@ -157,7 +157,7 @@ The tokens are in `HttpOnly` cookies that page scripts can't read, so this is ho
 
 Both product reads carry `images`, a list of `{ id, url }` in upload order: the first is the main picture, and changing the order means deleting and uploading again. `url` is relative to the API's origin. A picture is a JPEG, PNG or WebP file of at most 5 MB, judged by its first bytes, never by its name or the content type sent. Errors: 400 for another kind of file, 413 when it is too large, 409 for a sixth picture, 503 while file storage is down. Two uploads for one product at the same moment can also collide, and one gets a 409, so upload one after another. A picture never changes under its address, so it is served as cacheable for a year. Pictures are published exactly as uploaded, metadata included, and a phone photo can hold the place it was taken: remove that before uploading.
 
-Staging and production have no file storage set up yet, so a valid upload (of a product's or the shop's picture) answers 503 there, and reading a picture answers 404 because there is none.
+Staging and production store files in S3 once it is set up ([deploy/README.md](deploy/README.md#file-storage-s3)). Until then a valid upload (of a product's or the shop's picture) answers 503 there, and reading a picture answers 404 because there is none.
 
 Search query parameters: `page`, `pageSize`, `categoryId`, `minPrice`, `maxPrice`, `keyword` (case-insensitive name match), `sortColumn` (`Name`, `PriceAmount`, `CreatedOnUtc`), `sortOrder` (`asc`, `desc`) and `market` (`Bangladesh` or `International`, matched exactly).
 
