@@ -28,7 +28,6 @@ internal sealed class StartPaymentCommandHandler(
 
         // Another customer's order is reported as not found, so the response doesn't reveal that it exists.
         Order? order = await dbContext.Orders
-            .AsNoTracking()
             .FirstOrDefaultAsync(order => order.Id == new OrderId(request.OrderId) && order.UserId == new UserId(request.UserId), cancellationToken);
 
         if (order is null)
@@ -36,8 +35,11 @@ internal sealed class StartPaymentCommandHandler(
             return Result.Failure<PaymentRedirectResponse>(OrderErrors.NotFound);
         }
 
-        Result<Payment> attempt = Payment.Start(
-            order, TimeSpan.FromMinutes(options.Value.WindowMinutes), timeProvider.GetUtcNow().UtcDateTime);
+        // Counted after the order is read: an attempt started in between has changed the order, so this one isn't saved.
+        int earlierAttempts = await dbContext.Payments.CountAsync(payment => payment.OrderId == order.Id, cancellationToken);
+
+        Result<Payment> attempt = OrderPaymentService.Start(
+            order, earlierAttempts, TimeSpan.FromMinutes(options.Value.WindowMinutes), timeProvider.GetUtcNow().UtcDateTime);
 
         if (attempt.IsFailure)
         {

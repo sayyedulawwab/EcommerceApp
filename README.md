@@ -24,7 +24,7 @@ Before you deploy a tag's code anywhere, upgrade the packages that the error nam
 - **Product pictures:** up to 5 per product (JPEG, PNG or WebP, at most 5 MB), added and deleted by admins, readable by anyone
 - **Categories:** add, edit, delete, list, and get by id
 - **Orders:** ask what a cart costs in a market, place an order with an address for the signed-in user, paid on delivery or online (with an optional coupon), cancel it until it is packed, and list the user's own orders; admins pack, ship, deliver and cancel orders
-- **Payments:** delivering a cash order records the cash as a payment, returned with the order; an online order is paid on SSLCommerz's page (sandbox only) and recorded after the API has asked the gateway about it
+- **Payments:** delivering a cash order records the cash as a payment, returned with the order; an online order is paid on SSLCommerz's page (sandbox only) and recorded after the API has asked the gateway about it; admins close the payments that need a look
 - **Shop settings:** each market's currency, delivery fee and payment methods, readable by anyone
 - **Shop content:** the shop's name, headline, footer, three Markdown pages and an opening picture with price tags on products, readable by anyone and edited by admins
 - **Reviews:** rate (1–5) and comment on a product
@@ -339,9 +339,9 @@ The same product sent twice is added up into one line. A request holds at most 1
 
 An order moves `Placed` → `Packed` → `Shipped` → `Delivered`, one step at a time, or becomes `Cancelled`. Each admin step answers 204, also when it is sent again for the step the order is on, and 409 `Order.InvalidStatusChange` when it skips a step or goes back. Two changes to one order at the same moment: one gets 409 `Concurrency.Conflict` and can send it again. Packing is also 409 for an online order that isn't paid (`Order.NotPaid`) and for an order without an address (`Order.NoAddress`), which can only be cancelled. A customer can cancel only while the order is `Placed`; an admin can also cancel a packed or shipped one, for example when the delivery was refused. A paid order can't be cancelled, because there are no refunds (409 `Order.CannotCancel`). Orders carry `paidOnUtc`, `packedOnUtc`, `shippedOnUtc`, `deliveredOnUtc` and `cancelledOnUtc`, each null until then.
 
-Delivering a cash-on-delivery order records the cash collected: the order gets `paidOnUtc` and one payment for its total. Orders also return `payments`, oldest first, each with `id`, `status`, `reason`, `gatewayId`, `amount`, `currency` and `createdOnUtc`. The statuses are `Pending`, `Succeeded`, `Failed`, `Cancelled`, `NeedsAttention` and `Refunded`. `reason` (why the shop has to look at a payment) and `gatewayId` (the gateway's id of it) are for admins: they are null in a customer's answers, where the status `NeedsAttention` says that the shop is looking at it. An admin gets them from `/admin/orders` and from an order read by id, not from their own list at `/orders`. A cash order has no payment until it is delivered.
+Delivering a cash-on-delivery order records the cash collected: the order gets `paidOnUtc` and one payment for its total. Orders also return `payments`, oldest first, each with `id`, `status`, `reason`, `gatewayId`, `note`, `amount`, `currency` and `createdOnUtc`. The statuses are `Pending`, `Succeeded`, `Failed`, `Cancelled`, `NeedsAttention` and `Refunded`. `reason` (why the shop has to look at a payment), `gatewayId` (the gateway's id of it) and `note` (what the admin who closed it wrote) are for admins: they are null in a customer's answers, where the status `NeedsAttention` says that the shop is looking at it. An admin gets them from `/admin/orders` and from an order read by id, not from their own list at `/orders`. A cash order has no payment until it is delivered.
 
-`POST /api/v1/orders/{id}/payments` starts one attempt to pay an online order and answers `{ "redirectUrl": "..." }`, the page to send the browser to. The attempt is `Pending`, for the order's total. It is 409 when the order is paid on delivery (`Order.NotPayableOnline`), already paid (`Order.AlreadyPaid`), cancelled (`Order.Cancelled`) or older than the payment window (`Order.PaymentWindowClosed`), 404 `Payment.NotAvailable` when no gateway is set up, and 503 `Payment.GatewayUnavailable` when the gateway gave no page: the order stays, and asking again makes a new attempt.
+`POST /api/v1/orders/{id}/payments` starts one attempt to pay an online order and answers `{ "redirectUrl": "..." }`, the page to send the browser to. The attempt is `Pending`, for the order's total. It is 409 when the order is paid on delivery (`Order.NotPayableOnline`), already paid (`Order.AlreadyPaid`), cancelled (`Order.Cancelled`), older than the payment window (`Order.PaymentWindowClosed`) or had 5 attempts already (`Order.TooManyPaymentAttempts`; one without a page counts too), 404 `Payment.NotAvailable` when no gateway is set up, and 503 `Payment.GatewayUnavailable` when the gateway gave no page: the order stays, and asking again makes a new attempt.
 
 The gateway comes back to two anonymous addresses, both form posts of at most 64 KB, together limited to 60 calls a minute per IP (`RateLimiting__PaymentCallbacks__PermitLimit`). They must be reachable through the shop's address; the gateway can't send its notice to `localhost`.
 
@@ -355,6 +355,15 @@ Anyone can post to them, so nothing they send is believed: only `tran_id`, our r
 - Paid, with the asked amount and currency: the payment is `Succeeded` and the order gets `paidOnUtc`, in one save.
 - Failed or cancelled: recorded as such, and the customer can start another attempt. Still open, unknown or no answer: nothing changes.
 - Paid, but something is off: `NeedsAttention`, with the `reason` `LatePayment` (the order was cancelled), `DuplicatePayment` (paid a second time), `AmountMismatch` or `RiskHold` (the gateway flagged it). The order is not marked paid, except that of two payments under one reference a sound one still pays it.
+
+An admin closes a payment that is `NeedsAttention`, with `{ "note": "..." }` of 1 to 500 characters. Both answer 204, and neither moves money or calls the gateway: the refund itself is made in the gateway's own panel. The payment keeps its `reason`.
+
+| Method | Route | Description |
+| ------ | ----- | ----------- |
+| POST   | `/api/v1/admin/payments/{id}/refunded` 🛡️ | Record that the money was sent back: the payment is `Refunded` |
+| POST   | `/api/v1/admin/payments/{id}/accept` 🛡️ | Take a `RiskHold` payment as good: it is `Succeeded` and its order is paid |
+
+A payment with another status is 409 `Payment.NoAttentionNeeded`, and an unknown one 404 `Payment.NotFound`. Accepting is also 409 for another reason (`Payment.CannotAccept`), for an order another attempt already paid (`Order.AlreadyPaid`) and for a cancelled one (`Order.Cancelled`).
 
 An order paid online can be packed, and can't be cancelled.
 

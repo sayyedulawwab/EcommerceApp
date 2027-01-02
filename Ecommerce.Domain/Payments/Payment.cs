@@ -13,7 +13,8 @@ public sealed class Payment : AggregateRoot<PaymentId>
     // The longest reference the gateway takes.
     public const int ReferenceLength = 30;
     public const int GatewayIdMaxLength = 100;
-    public const int NoteMaxLength = 500;
+    // Each attempt is a call to the gateway and a payment to ask about later.
+    public const int MaxPerOrder = 5;
 
     private Payment(PaymentId id, OrderId orderId, PaymentMethod method, PaymentStatus status, DateTime createdOnUtc) : base(id)
     {
@@ -35,20 +36,20 @@ public sealed class Payment : AggregateRoot<PaymentId>
     public Money Amount { get; private set; } = null!;
     public DateTime CreatedOnUtc { get; private set; }
 
-#pragma warning disable S1144 // Only EF Core sets Note until something writes one.
     // Why an admin had to look at it. Null for a payment that never needed one.
     public PaymentAttentionReason? AttentionReason { get; private set; }
     // Our own reference, sent to the gateway. Null for cash.
     public string? Reference { get; private set; }
     // The gateway's id of the payment. Null for cash.
     public string? GatewayId { get; private set; }
-    public string? Note { get; private set; }
+    // What the admin who closed it wrote. Null for a payment no admin closed.
+    public PaymentNote? Note { get; private set; }
     public DateTime? UpdatedOnUtc { get; private set; }
-#pragma warning restore S1144
 
     // One attempt to pay an online order. The amount is the order's; the reference is random, because anyone who
-    // knows it can make the app ask the gateway about the payment.
-    public static Result<Payment> Start(Order order, TimeSpan window, DateTime utcNow)
+    // knows it can make the app ask the gateway about the payment. earlierAttempts counts every attempt of the
+    // order, also one that got no payment page. Internal: OrderPaymentService also writes the order's row.
+    internal static Result<Payment> Start(Order order, int earlierAttempts, TimeSpan window, DateTime utcNow)
     {
         if (order.PaymentMethod != PaymentMethod.Online)
         {
@@ -68,6 +69,11 @@ public sealed class Payment : AggregateRoot<PaymentId>
         if (utcNow > order.CreatedOnUtc + window)
         {
             return Result.Failure<Payment>(OrderErrors.PaymentWindowClosed);
+        }
+
+        if (earlierAttempts >= MaxPerOrder)
+        {
+            return Result.Failure<Payment>(OrderErrors.TooManyPaymentAttempts);
         }
 
         return new Payment(PaymentId.New(), order.Id, PaymentMethod.Online, PaymentStatus.Pending, utcNow)
@@ -107,6 +113,33 @@ public sealed class Payment : AggregateRoot<PaymentId>
         Status = PaymentStatus.NeedsAttention;
         AttentionReason = reason;
         GatewayId = gatewayId;
+        UpdatedOnUtc = utcNow;
+    }
+
+    // An admin gave the money back in the gateway's own panel: there are no refunds through the gateway. The
+    // reason stays, so the record still says why.
+    public Result MarkRefunded(PaymentNote note, DateTime utcNow)
+    {
+        if (Status != PaymentStatus.NeedsAttention)
+        {
+            return Result.Failure(PaymentErrors.NoAttentionNeeded);
+        }
+
+        CloseByAdmin(PaymentStatus.Refunded, note, utcNow);
+
+        return Result.Success();
+    }
+
+    // Internal, like Succeed: accepting a payment also marks the order paid.
+    internal void Accept(PaymentNote note, DateTime utcNow)
+    {
+        CloseByAdmin(PaymentStatus.Succeeded, note, utcNow);
+    }
+
+    private void CloseByAdmin(PaymentStatus status, PaymentNote note, DateTime utcNow)
+    {
+        Status = status;
+        Note = note;
         UpdatedOnUtc = utcNow;
     }
 

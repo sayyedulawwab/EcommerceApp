@@ -78,6 +78,7 @@ internal static class OrderResponseData
                 Status = payment.Status.ToString(),
                 Reason = forAdmin ? payment.AttentionReason?.ToString() : null,
                 GatewayId = forAdmin ? payment.GatewayId : null,
+                Note = forAdmin ? payment.Note?.Value : null,
                 Amount = payment.Amount.Amount,
                 Currency = payment.Amount.Currency.Code,
                 CreatedOnUtc = payment.CreatedOnUtc
