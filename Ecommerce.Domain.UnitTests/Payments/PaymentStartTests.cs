@@ -19,7 +19,7 @@ public class PaymentStartTests
         Order order = OnlineOrder();
         DateTime utcNow = PlacedOnUtc.AddMinutes(5);
 
-        Payment payment = Payment.Start(order, Window, utcNow).Value;
+        Payment payment = OrderPaymentService.Start(order, 0, Window, utcNow).Value;
 
         Assert.Equal(order.Id, payment.OrderId);
         Assert.Equal(order.TotalPrice, payment.Amount);
@@ -36,8 +36,8 @@ public class PaymentStartTests
     {
         Order order = OnlineOrder();
 
-        string first = Payment.Start(order, Window, PlacedOnUtc).Value.Reference!;
-        string second = Payment.Start(order, Window, PlacedOnUtc).Value.Reference!;
+        string first = OrderPaymentService.Start(order, 0, Window, PlacedOnUtc).Value.Reference!;
+        string second = OrderPaymentService.Start(order, 0, Window, PlacedOnUtc).Value.Reference!;
 
         Assert.Equal(30, first.Length);
         Assert.NotEqual(first, second);
@@ -46,7 +46,7 @@ public class PaymentStartTests
     [Fact]
     public void Start_Should_Succeed_AtTheEndOfTheWindow()
     {
-        Result<Payment> result = Payment.Start(OnlineOrder(), Window, PlacedOnUtc + Window);
+        Result<Payment> result = OrderPaymentService.Start(OnlineOrder(), 0, Window, PlacedOnUtc + Window);
 
         Assert.True(result.IsSuccess);
     }
@@ -54,7 +54,7 @@ public class PaymentStartTests
     [Fact]
     public void Start_Should_Fail_AfterTheWindow()
     {
-        Result<Payment> result = Payment.Start(OnlineOrder(), Window, PlacedOnUtc + Window + TimeSpan.FromSeconds(1));
+        Result<Payment> result = OrderPaymentService.Start(OnlineOrder(), 0, Window, PlacedOnUtc + Window + TimeSpan.FromSeconds(1));
 
         Assert.Equal(OrderErrors.PaymentWindowClosed, result.Error);
     }
@@ -64,7 +64,7 @@ public class PaymentStartTests
     {
         Order order = Order(PaymentMethod.CashOnDelivery);
 
-        Result<Payment> result = Payment.Start(order, Window, PlacedOnUtc);
+        Result<Payment> result = OrderPaymentService.Start(order, 0, Window, PlacedOnUtc);
 
         Assert.Equal(OrderErrors.NotPayableOnline, result.Error);
     }
@@ -76,7 +76,7 @@ public class PaymentStartTests
         // As a recorded payment leaves it.
         Set(order, nameof(Domain.Orders.Order.PaidOnUtc), PlacedOnUtc);
 
-        Result<Payment> result = Payment.Start(order, Window, PlacedOnUtc);
+        Result<Payment> result = OrderPaymentService.Start(order, 0, Window, PlacedOnUtc);
 
         Assert.Equal(OrderErrors.AlreadyPaid, result.Error);
     }
@@ -87,9 +87,33 @@ public class PaymentStartTests
         Order order = OnlineOrder();
         Set(order, nameof(Domain.Orders.Order.Status), OrderStatus.Cancelled);
 
-        Result<Payment> result = Payment.Start(order, Window, PlacedOnUtc);
+        Result<Payment> result = OrderPaymentService.Start(order, 0, Window, PlacedOnUtc);
 
         Assert.Equal(OrderErrors.Cancelled, result.Error);
+    }
+
+    [Fact]
+    public void Start_Should_Succeed_ForTheLastAttemptAllowed()
+    {
+        Order order = OnlineOrder();
+        DateTime utcNow = PlacedOnUtc.AddMinutes(5);
+
+        Result<Payment> result = OrderPaymentService.Start(order, Payment.MaxPerOrder - 1, Window, utcNow);
+
+        Assert.True(result.IsSuccess);
+        // The write that lets only one of two attempts at the same moment be saved.
+        Assert.Equal(utcNow, order.UpdatedOnUtc);
+    }
+
+    [Fact]
+    public void Start_Should_Fail_AfterTheLastAttemptAllowed()
+    {
+        Order order = OnlineOrder();
+
+        Result<Payment> result = OrderPaymentService.Start(order, Payment.MaxPerOrder, Window, PlacedOnUtc);
+
+        Assert.Equal(OrderErrors.TooManyPaymentAttempts, result.Error);
+        Assert.Null(order.UpdatedOnUtc);
     }
 
     [Theory]
@@ -122,7 +146,7 @@ public class PaymentStartTests
     [Fact]
     public void Fail_Should_EndAPendingAttempt()
     {
-        Payment payment = Payment.Start(OnlineOrder(), Window, PlacedOnUtc).Value;
+        Payment payment = OrderPaymentService.Start(OnlineOrder(), 0, Window, PlacedOnUtc).Value;
         DateTime utcNow = PlacedOnUtc.AddSeconds(10);
 
         payment.Fail(utcNow);

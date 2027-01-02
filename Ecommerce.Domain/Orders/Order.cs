@@ -144,6 +144,14 @@ public sealed class Order : AggregateRoot<OrderId>
         return Result.Success();
     }
 
+    // A payment that starts, or is held as risky, writes the order's row, which has a concurrency token. So of two
+    // starts at the same moment, or one of these and a cancellation, only one is saved: no start gets past the limit
+    // or begins on a cancelled order, and no order expires at the moment its payment is held.
+    internal void PaymentChanged(DateTime utcNow)
+    {
+        UpdatedOnUtc = utcNow;
+    }
+
     // Internal so an order is only marked paid together with the payment that paid it.
     internal void MarkPaid(DateTime utcNow)
     {

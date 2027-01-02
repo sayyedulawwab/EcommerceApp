@@ -7,10 +7,12 @@ using Ecommerce.Application.Abstractions.Auth;
 using Ecommerce.Application.Abstractions.Payments;
 using Ecommerce.Application.Orders.GetOrderQuote;
 using Ecommerce.Domain.Categories;
+using Ecommerce.Domain.Coupons;
 using Ecommerce.Domain.Products;
 using Ecommerce.Domain.Users;
 using Ecommerce.Infrastructure;
 using Ecommerce.Infrastructure.Auth;
+using Ecommerce.Infrastructure.Payments;
 using Ecommerce.IntegrationTests.Helpers;
 using Ecommerce.IntegrationTests.Infrastructure;
 using Microsoft.AspNetCore.Hosting;
@@ -43,6 +45,8 @@ internal sealed class PaymentHost : IAsyncDisposable
     public FakeSslCommerz Gateway { get; } = new();
 
     public CapturingLoggerProvider Logs { get; } = new();
+
+    public AdjustableClock Clock { get; } = new();
 
     // New for every host: no password is written down anywhere.
     public string StorePassword { get; } = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
@@ -89,6 +93,8 @@ internal sealed class PaymentHost : IAsyncDisposable
                     client.HttpMessageHandlerBuilderActions.Add(handler =>
                         payments.Gateway.Redirect((SocketsHttpHandler)handler.PrimaryHandler)));
 
+                services.AddSingleton<TimeProvider>(payments.Clock);
+
                 if (interceptor is not null)
                 {
                     services.ConfigureDbContext<ApplicationDbContext>(options => options.AddInterceptors(interceptor));
@@ -120,10 +126,10 @@ internal sealed class PaymentHost : IAsyncDisposable
     }
 
     // A customer's new online order of 3 keyboards: 300 and the delivery fee of 100, in BDT. An international one
-    // is in USD, at the total the quote gives.
-    public async Task<PlacedOrder> PlaceOrderAsync(bool international = false)
+    // is in USD, at the total the quote gives. A coupon is one of 10 percent.
+    public async Task<PlacedOrder> PlaceOrderAsync(bool international = false, Coupon? coupon = null)
     {
-        (HttpResponseMessage response, User customer, Product keyboard) = await TryPlaceOrderAsync(international);
+        (HttpResponseMessage response, User customer, Product keyboard) = await TryPlaceOrderAsync(international, coupon);
         response.EnsureSuccessStatusCode();
 
         Guid id = (await response.Content.ReadFromJsonAsync<IdResponse>())!.Id;
@@ -131,7 +137,9 @@ internal sealed class PaymentHost : IAsyncDisposable
         return new PlacedOrder(id, customer, keyboard);
     }
 
-    public async Task<(HttpResponseMessage Response, User Customer, Product Keyboard)> TryPlaceOrderAsync(bool international = false)
+    public async Task<(HttpResponseMessage Response, User Customer, Product Keyboard)> TryPlaceOrderAsync(
+        bool international = false,
+        Coupon? coupon = null)
     {
         User customer = UserData.Create($"{Guid.NewGuid():N}@example.com");
         // A test may place two orders, and category names and codes are unique.
@@ -143,11 +151,22 @@ internal sealed class PaymentHost : IAsyncDisposable
         {
             ApplicationDbContext db = sp.GetRequiredService<ApplicationDbContext>();
             db.AddRange(customer, category, keyboard);
+
+            if (coupon is not null)
+            {
+                db.Add(coupon);
+            }
+
             await db.SaveChangesAsync();
         });
 
         using HttpClient client = ClientFor(customer.Id.Value);
         PlaceOrderRequest request = OrderData.Request(400m, (keyboard.Id.Value, 3)) with { PaymentMethod = "Online" };
+
+        if (coupon is not null)
+        {
+            request = request with { CouponCode = coupon.Code.Value, ExpectedTotal = 370m };
+        }
 
         if (international)
         {
@@ -210,6 +229,20 @@ internal sealed class PaymentHost : IAsyncDisposable
         ]);
 
         return await client.PostAsync($"/api/v1/payments/sslcommerz/{action}", form);
+    }
+
+    // What the app does every minute about payments nobody finished.
+    public async Task RunJobAsync()
+    {
+        using UnfinishedPaymentsJob job = ActivatorUtilities.CreateInstance<UnfinishedPaymentsJob>(_host.Services);
+
+        await job.RunRoundAsync(CancellationToken.None);
+    }
+
+    public async Task RunJobAfterAsync(TimeSpan time)
+    {
+        Clock.Advance(time);
+        await RunJobAsync();
     }
 
     public async ValueTask DisposeAsync()

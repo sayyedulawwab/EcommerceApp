@@ -162,6 +162,8 @@ public static class DependencyInjection
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false, UseCookies = false })
             // The factory's own logs name the address, and asking about a payment puts the password in it.
             .RemoveAllLoggers();
+
+        services.AddHostedService<UnfinishedPaymentsJob>();
     }
 
     private static void AddFileStorage(IServiceCollection services)

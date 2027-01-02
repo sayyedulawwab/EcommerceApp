@@ -39,9 +39,12 @@ internal sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
 
         builder.Property(payment => payment.Reference).HasMaxLength(Payment.ReferenceMaxLength);
         builder.Property(payment => payment.GatewayId).HasMaxLength(Payment.GatewayIdMaxLength);
-        builder.Property(payment => payment.Note).HasMaxLength(Payment.NoteMaxLength);
+        builder.Property(payment => payment.Note)
+               .HasMaxLength(PaymentNote.MaxLength)
+               .HasConversion(note => note!.Value, value => PaymentNote.Create(value).Value);
         builder.Property(payment => payment.CreatedOnUtc);
         builder.Property(payment => payment.UpdatedOnUtc);
+        builder.Property(payment => payment.LastAskedOnUtc);
 
         // Of two changes to one payment made at the same time, only one is saved.
         builder.Property<uint>("Version")

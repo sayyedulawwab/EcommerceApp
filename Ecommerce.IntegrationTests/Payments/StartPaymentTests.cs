@@ -220,7 +220,7 @@ public sealed class StartPaymentTests
     [Theory]
     [InlineData("UPDATE orders SET payment_method = 1", "Order.NotPayableOnline")]
     [InlineData("UPDATE orders SET paid_on_utc = now()", "Order.AlreadyPaid")]
-    [InlineData("UPDATE orders SET status = 2, cancelled_on_utc = now()", "Order.Cancelled")]
+    [InlineData("UPDATE orders SET status = 5, cancelled_on_utc = now()", "Order.Cancelled")]
     [InlineData("UPDATE orders SET created_on_utc = now() - interval '31 minutes'", "Order.PaymentWindowClosed")]
     public async Task StartPayment_ShouldBeRefused_WhenTheOrderCanNotBePaid(string change, string code)
     {
@@ -234,6 +234,79 @@ public sealed class StartPaymentTests
 
         // Assert
         await AssertProblemAsync(response, HttpStatusCode.Conflict, code);
+        Assert.Empty(await order.PaymentsAsync(_factory));
+        Assert.Empty(payments.Gateway.Requests);
+    }
+
+    // An attempt that got no payment page counts too: the gateway was called for it.
+    [Fact]
+    public async Task StartPayment_ShouldBeRefused_AfterFiveAttempts()
+    {
+        // Arrange
+        await using PaymentHost payments = await PaymentHost.CreateAsync(_factory);
+        PlacedOrder order = await payments.PlaceOrderAsync();
+        (int Status, string Body, string? Location) working = payments.Gateway.Session;
+        payments.Gateway.Session = (500, "", null);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await payments.PayAsync(order)).StatusCode);
+        payments.Gateway.Session = working;
+
+        for (int attempt = 2; attempt <= 5; attempt++)
+        {
+            Assert.Equal(HttpStatusCode.OK, (await payments.PayAsync(order)).StatusCode);
+        }
+
+        // Act
+        HttpResponseMessage response = await payments.PayAsync(order);
+
+        // Assert
+        await AssertProblemAsync(response, HttpStatusCode.Conflict, "Order.TooManyPaymentAttempts");
+        Assert.Equal(5, (await order.PaymentsAsync(_factory)).Count);
+        Assert.Equal(5, payments.Gateway.Requests.Count);
+    }
+
+    [Fact]
+    public async Task StartPayment_ShouldNotPassTheLimit_WhenTwoAreSentAtTheSameMoment()
+    {
+        // Arrange
+        var saves = new RacingSaves();
+        await using PaymentHost payments = await PaymentHost.CreateAsync(_factory, saves);
+        PlacedOrder order = await payments.PlaceOrderAsync();
+
+        for (int attempt = 1; attempt <= 4; attempt++)
+        {
+            await payments.PayAsync(order);
+        }
+
+        HttpResponseMessage? otherResponse = null;
+        saves.BeforeSave = async () => otherResponse = await payments.PayAsync(order);
+
+        // Act
+        HttpResponseMessage response = await payments.PayAsync(order);
+
+        // Assert
+        await AssertProblemAsync(response, HttpStatusCode.Conflict, "Concurrency.Conflict");
+        Assert.Equal(HttpStatusCode.OK, otherResponse!.StatusCode);
+        Assert.Equal(5, (await order.PaymentsAsync(_factory)).Count);
+        Assert.Equal(5, payments.Gateway.Requests.Count);
+    }
+
+    [Fact]
+    public async Task StartPayment_ShouldBeRefused_WhenTheOrderIsCancelledAtTheSameMoment()
+    {
+        // Arrange
+        var saves = new RacingSaves();
+        await using PaymentHost payments = await PaymentHost.CreateAsync(_factory, saves);
+        PlacedOrder order = await payments.PlaceOrderAsync();
+        using HttpClient customer = payments.ClientFor(order.Customer.Id.Value);
+        HttpResponseMessage? cancelled = null;
+        saves.BeforeSave = async () => cancelled = await customer.PostAsync($"/api/v1/orders/{order.Id}/cancel", null);
+
+        // Act
+        HttpResponseMessage response = await payments.PayAsync(order);
+
+        // Assert
+        await AssertProblemAsync(response, HttpStatusCode.Conflict, "Concurrency.Conflict");
+        Assert.Equal(HttpStatusCode.NoContent, cancelled!.StatusCode);
         Assert.Empty(await order.PaymentsAsync(_factory));
         Assert.Empty(payments.Gateway.Requests);
     }

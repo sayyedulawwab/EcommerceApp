@@ -20,6 +20,7 @@ Infrastructure/
   HookedSaves.cs                  EF interceptor: sends another request once, just before the first save
   RacingSaves.cs                  EF interceptors that make one request lose a race: hooks before a save, as it fails and before a read
   CountingReads.cs                EF interceptor: counts the queries, to show a page doesn't take one per row
+  AdjustableClock.cs              The app's TimeProvider for a test that moves the time forward; raw SQL's now() stays at the real time
 Helpers/
   {Entity}Data.cs                 Static builders with defaults: CategoryData, UserData, ProductData, CouponData, OrderData
   ImageData.cs, ProductImageSetup.cs   Picture files and uploads; a product to add them to, its rows and stored files
@@ -29,7 +30,7 @@ Helpers/
   {Action}Tests.cs                One class per endpoint/action, e.g. Products/AddProductTests.cs, Orders/PlaceOrderTests.cs
 Payments/
   FakeSslCommerz.cs               An HTTPS server on this machine that answers as the gateway's sandbox; the real gateway class talks to it
-  PaymentHost.cs                  A host with online payment set up against it, and the calls a customer and the gateway make
+  PaymentHost.cs                  A host with online payment set up against it, the calls a customer and the gateway make, a clock to move (Clock) and the job's rounds (RunJobAsync)
   ActivityRecorder.cs             Keeps what a trace could hold, to show the store password is in none
 Migrations/
   {Migration}Tests.cs             A migration that changes existing data or fills a new column by default, run from the migration before it; or one that adds a row, run on a new database
@@ -44,6 +45,7 @@ Storage/
 
 - A `postgres:18.6` container. `ConnectionStrings:Database` is overridden to point at it, and `ApplicationDbContext` and `NpgsqlDataSource` are re-registered against it.
 - A `redis:8.10.3` container (the image `infra.compose.yml` runs). `ConnectionStrings:Redis` points at it, so caching runs against real Redis. `ResetDatabaseAsync()` flushes it along with the database, so a cached result from an earlier test can't hide newly seeded rows. Respawn also empties `shop_content`, so the factory reads the row once, right after migrating, and the reset adds it again. The factory turns off HybridCache's in-memory layer (`HybridCacheEntryFlags.DisableLocalCache`), so Redis is the only cache and the flush clears everything. `IEmailService` is replaced by `FakeEmailService` (`_factory.Emails`), which records each email so tests can assert what a domain event handler sent. `ResetDatabaseAsync()` clears it. Seeding a user raises its welcome email, so call `_factory.Emails.Clear()` after seeding when a test checks a later email.
+- `UnfinishedPaymentsJob` is removed, so no timer changes payments while a test looks at them.
 - An Azurite container (the image `infra.compose.yml` runs), with `Storage:Provider` `Azure` pointing at it. `ResetDatabaseAsync()` doesn't empty it, so each storage test uses its own key.
 - Authentication keeps the real JwtBearer scheme and adds the `Test` scheme behind a policy scheme (`TestOrBearer`). A request with `Authorization: Test` goes to `TestAuthenticationHandler`; anything else goes to JwtBearer, which reads the token only from the `__Host-access_token` cookie, so 401s and token validation are real.
 - Clients use `https://localhost` (the auth cookies are `Secure`) and send `X-CSRF: 1` (`ConfigureClient`), as the browser frontend must. `CsrfHeaderTests` removes the header.

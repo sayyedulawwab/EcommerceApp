@@ -1,5 +1,6 @@
 using System.Net;
 using Ecommerce.Domain.Abstractions;
+using Ecommerce.Domain.Payments;
 
 namespace Ecommerce.Domain.Orders;
 public static class OrderErrors
@@ -95,5 +96,10 @@ public static class OrderErrors
     public static readonly Error PaymentWindowClosed = new(
         "Order.PaymentWindowClosed",
         "The time to pay for this order is over. Place a new order",
+        HttpStatusCode.Conflict);
+
+    public static readonly Error TooManyPaymentAttempts = new(
+        "Order.TooManyPaymentAttempts",
+        $"Paying for this order was tried {Payment.MaxPerOrder} times, which is the most. Place a new order",
         HttpStatusCode.Conflict);
 }

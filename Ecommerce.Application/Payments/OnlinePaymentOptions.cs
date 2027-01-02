@@ -15,7 +15,8 @@ public sealed class OnlinePaymentOptions
     public decimal? MinimumAmountBdt { get; init; }
     public decimal? MinimumAmountUsd { get; init; }
 
-    // How long after an order is placed a payment can still be started.
+    // How long after an order is placed a payment can still be started, and how long an order nobody pays is kept
+    // after it was placed or its latest payment started.
     public int WindowMinutes { get; init; } = 30;
 
     public decimal MinimumFor(Market market) =>

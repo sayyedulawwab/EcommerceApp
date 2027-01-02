@@ -37,36 +37,40 @@ internal sealed class RecordPaymentCommandHandler(
             return new RecordPaymentResponse();
         }
 
-        var response = new RecordPaymentResponse { OrderId = payment.OrderId.Value };
+        Guid paidOrderId = payment.OrderId.Value;
 
         // Asked once: deciding again after a conflict reads the order and the payment again, not the gateway.
         Result<IReadOnlyList<GatewayTransaction>> answer = await gateway.FindAsync(payment.Reference!, cancellationToken);
 
         if (answer.IsFailure)
         {
-            logger.LogWarning("No answer about payment {PaymentId}; nothing is changed", payment.Id.Value);
-
-            return response;
+            logger.LogWarning("No answer about payment {PaymentId}; only the time of the question is saved", payment.Id.Value);
         }
 
         for (int attempt = 1; attempt <= Attempts && payment is not null; attempt++)
         {
             OrderId orderId = payment.OrderId;
             Order order = await dbContext.Orders.FirstAsync(order => order.Id == orderId, cancellationToken);
+            DateTime utcNow = timeProvider.GetUtcNow().UtcDateTime;
 
-            OrderPaymentService.Record(order, payment, answer.Value, timeProvider.GetUtcNow().UtcDateTime);
+            payment.Asked(utcNow);
+
+            if (answer.IsSuccess)
+            {
+                OrderPaymentService.Record(order, payment, answer.Value, utcNow);
+            }
 
             try
             {
                 // One save, so the order is never paid without its payment record.
                 await dbContext.SaveChangesAsync(cancellationToken);
 
-                if (payment.Status == PaymentStatus.NeedsAttention)
+                if (answer.IsSuccess && payment.Status == PaymentStatus.NeedsAttention)
                 {
                     logger.LogWarning("Payment {PaymentId} needs attention: {Reason}", payment.Id.Value, payment.AttentionReason);
                 }
 
-                return response;
+                return new RecordPaymentResponse { OrderId = paidOrderId, IsAnswered = answer.IsSuccess };
             }
             catch (ConcurrencyException)
             {
@@ -77,9 +81,9 @@ internal sealed class RecordPaymentCommandHandler(
             }
         }
 
-        logger.LogWarning("The payment of order {OrderId} kept changing; nothing is recorded", response.OrderId);
+        logger.LogWarning("The payment of order {OrderId} kept changing; nothing is recorded", paidOrderId);
 
-        return response;
+        return new RecordPaymentResponse { OrderId = paidOrderId };
     }
 
     private Task<Payment?> FindAsync(string reference, CancellationToken cancellationToken)
