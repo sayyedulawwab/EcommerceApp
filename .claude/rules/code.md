@@ -17,7 +17,7 @@ paths:
 | Redis + `HybridCache`                   | Query result caching: in-memory (L1) in front of Redis (L2), cleared by tag |
 | JWT Bearer (`JsonWebTokenHandler`)       | Auth for a browser frontend; 15-minute access token + rotating refresh token, both only in HttpOnly `Secure` `SameSite=Strict` cookies (never the body or an `Authorization` header), plus a required `X-CSRF: 1` header on writes; `[Authorize]` on controllers, `[Authorize(Roles = Roles.Admin)]` on admin writes |
 | BCrypt.Net-Next                         | Password hashing (bcrypt, work factor 12)                      |
-| Azure.Storage.Blobs                     | File storage behind `IFileStorage` (Azurite locally)           |
+| AWSSDK.S3, Azure.Storage.Blobs          | File storage behind `IFileStorage` (S3 on the server; Azurite locally) |
 | Microsoft.AspNetCore.RateLimiting       | Per-IP sliding-window limits on the `/auth` endpoints and the payment gateway's return and notice |
 | Asp.Versioning                          | URL segment only (`/api/v1/...`)                               |
 | Microsoft.AspNetCore.OpenApi            | The OpenAPI document at `/openapi/v1.json` (Development only)  |
@@ -26,7 +26,7 @@ paths:
 | OpenTelemetry                           | Logs/traces/metrics → OTLP collector → Loki/Tempo/Prometheus → Grafana |
 | Bogus                                   | Development users (`DataSeeder`)                               |
 | SonarAnalyzer.CSharp                    | Static analysis (warnings are errors)                          |
-| Testcontainers, Respawn, WebApplicationFactory | Integration tests against real PostgreSQL, Redis and Azurite |
+| Testcontainers, Respawn, WebApplicationFactory | Integration tests against real PostgreSQL, Redis, Azurite and Floci (an S3 emulator) |
 | ArchUnitNET                             | Architecture tests: layer dependency rules                     |
 
 ## Layer responsibilities

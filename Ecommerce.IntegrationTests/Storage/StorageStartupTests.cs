@@ -75,4 +75,81 @@ public sealed class StorageStartupTests
         // Assert
         Assert.Contains(namedSetting, exception.Message, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("Storage:Provider", "s3", "Storage:Provider")]
+    [InlineData("Storage:S3:Bucket", "", "Storage:S3:Bucket")]
+    [InlineData("Storage:S3:Region", "", "Storage:S3:Region")]
+    [InlineData("Storage:S3:AccessKeyId", "", "Storage:S3:AccessKeyId")]
+    [InlineData("Storage:S3:SecretAccessKey", " ", "Storage:S3:SecretAccessKey")]
+    [InlineData("Storage:S3:ServiceUrl", "localhost:4566", "Storage:S3:ServiceUrl")]
+    [InlineData("Storage:S3:ServiceUrl", "ftp://localhost", "Storage:S3:ServiceUrl")]
+    public async Task Startup_ShouldFailNamingTheSetting_WhenTheS3SettingsAreWrong(string setting, string value, string namedSetting)
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        Dictionary<string, string?> settings = _factory.S3StorageSettings();
+        string secret = $"secret-{Guid.NewGuid()}";
+        settings["Storage:S3:SecretAccessKey"] = secret;
+        settings[setting] = value;
+
+        await using WebApplicationFactory<Program> factory = _factory.WithWebHostBuilder(builder =>
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(settings)));
+
+        // Act
+        OptionsValidationException exception = Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
+
+        // Assert
+        Assert.Contains(namedSetting, exception.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(secret, exception.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task Startup_ShouldFailNamingEveryMissingSetting_WhenS3HasNoSettings()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        await using WebApplicationFactory<Program> factory = _factory.WithWebHostBuilder(builder =>
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(
+                new Dictionary<string, string?> { ["Storage:Provider"] = "S3" })));
+
+        // Act
+        OptionsValidationException exception = Assert.Throws<OptionsValidationException>(() => factory.CreateClient());
+
+        // Assert
+        Assert.Contains("Storage:S3:Bucket", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("Storage:S3:Region", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("Storage:S3:AccessKeyId", exception.Message, StringComparison.Ordinal);
+        Assert.Contains("Storage:S3:SecretAccessKey", exception.Message, StringComparison.Ordinal);
+    }
+
+    // What the server's compose file passes when no storage variable is set.
+    [Fact]
+    public async Task Startup_ShouldAnswerUnavailable_WhenEveryStorageSettingIsEmpty()
+    {
+        // Arrange
+        await _factory.ResetDatabaseAsync();
+
+        await using WebApplicationFactory<Program> factory = _factory.WithWebHostBuilder(builder =>
+            builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["Storage:Provider"] = "",
+                ["Storage:S3:Bucket"] = "",
+                ["Storage:S3:Region"] = "",
+                ["Storage:S3:AccessKeyId"] = "",
+                ["Storage:S3:SecretAccessKey"] = "",
+                ["Storage:S3:ServiceUrl"] = ""
+            })));
+
+        // Act
+        factory.CreateClient().Dispose();
+
+        Result<StoredFile> opened = await factory.Services.GetRequiredService<IFileStorage>()
+            .OpenReadAsync("key", TestContext.Current.CancellationToken);
+
+        // Assert
+        Assert.Equal(FileStorageErrors.Unavailable, opened.Error);
+    }
 }

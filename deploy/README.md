@@ -155,10 +155,40 @@ The same for `ecommerce-production` with `POSTGRES_DB=ecommerce_production`, `PU
 | `SHOP_HOST` | with a store | the shop's hostname alone, such as `shop.ecommerce.test`, different per environment. Traefik sends `/api/` on it to this API; the rest of it answers 404 until a shop is deployed. The gateway sends the browser back to `https://<SHOP_HOST>` |
 | `SSLCOMMERZ_GATEWAY_URL` | no | default `https://sandbox.sslcommerz.com`, the only address the API accepts |
 | `ONLINE_MINIMUM_BDT`, `ONLINE_MINIMUM_USD` | no | smallest order total that can be paid online, default `10` and `1` |
+| `STORAGE_PROVIDER` | no | `S3` stores files in S3 ([File storage](#file-storage-s3)); unset or empty means no file storage |
+| `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY_ID`, `S3_SECRET_ACCESS_KEY` (secret) | with `S3` | the environment's bucket, its region (such as `ap-south-1`) and the keys of its AWS user |
+| `S3_SERVICE_URL` | no | the address of an S3 emulator; leave it unset for AWS |
 
-**Don't set `SEED_SAMPLE_CATALOG` before file storage is set up on the server.** Without storage the 48 products are saved without pictures, and a later start doesn't add them. **Remove the variable after the catalog is seeded:** while it is `true`, any start with an empty `products` table fills it again, so deleting the samples to enter real products would bring them back. It adds no users. If storage is unavailable or slow (20 s for all pictures) during that start, the products are kept with the pictures saved until then, and a warning is logged. A wrong storage key or a missing container is an error instead: nothing is seeded until it's fixed and the API restarted. To seed again, delete all the products and restart the API with the variable `true`. A start that fails while saving leaves no rows (at most unused files in storage), and the next one tries again.
+**Don't set `SEED_SAMPLE_CATALOG` before file storage is set up on the server.** Without storage the 48 products are saved without pictures, and a later start doesn't add them. **Remove the variable after the catalog is seeded:** while it is `true`, any start with an empty `products` table fills it again, so deleting the samples to enter real products would bring them back. It adds no users. If storage is unavailable or slow (20 s for all pictures) during that start, the products are kept with the pictures saved until then, and a warning is logged. A wrong storage key or a missing bucket is an error instead: nothing is seeded until it's fixed and the API restarted. To seed again, delete all the products and restart the API with the variable `true`. A start that fails while saving leaves no rows (at most unused files in storage), and the next one tries again.
 
 No `'` and no line breaks in any value: they go into the release `.env` single-quoted.
+
+#### File storage (S3)
+
+Pictures are stored in Amazon S3. Until this is set up, uploading one answers 503. In the AWS console:
+
+1. **Spending alert** first: Billing and Cost Management > Budgets, an alert by email at a few dollars. An account on the free plan closes after 6 months, or earlier when its credits are used up, unless it is upgraded to the paid plan.
+2. **One private bucket per environment**, with **Block all public access** left on. The API serves the files itself, so nothing else needs to read the bucket.
+3. **One IAM user per bucket**, without console access, with this policy and nothing else, and an access key for it:
+
+   ```json
+   {
+     "Version": "2012-10-17",
+     "Statement": [
+       {
+         "Effect": "Allow",
+         "Action": ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"],
+         "Resource": "arn:aws:s3:::<bucket>/*"
+       }
+     ]
+   }
+   ```
+
+   This user may not list the bucket, so S3 answers 403, not 404, for a file that isn't there: reading a picture whose file is gone is a 500, and the API's log has an `AmazonS3Exception` saying that access is denied or that the user is not authorized.
+4. Set `STORAGE_PROVIDER=S3` and the four `S3_` variables in the environment's variable group, the secret key with `--secret true`. Deploy.
+5. Check it: upload a picture and read it. Open the object's URL from the S3 console in a browser that isn't signed in: it must answer `AccessDenied`. Then delete the picture.
+
+Wrong keys or a wrong bucket name don't fail `/health` or stop a start (except while `SEED_SAMPLE_CATALOG` is `true`, above): what stores or reads a picture fails.
 
 **The pipeline.** Pipelines > New pipeline > GitHub > this repo > Existing Azure Pipelines YAML file > `/azure-pipelines.yml`. The wizard names it after the repo; rename it to `Ecommerce CD` (⋮ > Rename/move), since GitHub Actions does the CI. Then, in its settings (Edit > ⋮ > Triggers > Pull request validation), make sure **Build pull requests from forks** is off. The first run asks to use the pool, the environments and the variable groups: **View > Permit**, for this pipeline only.
 

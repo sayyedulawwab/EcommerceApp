@@ -10,7 +10,9 @@
 #                                         optional JWT_ISSUER JWT_AUDIENCE API_MEM_LIMIT SMOKE_INSECURE
 #                                         SEED_SAMPLE_CATALOG SSLCOMMERZ_STORE_ID
 #                                         SSLCOMMERZ_STORE_PASSWORD (secret) SSLCOMMERZ_GATEWAY_URL SHOP_HOST
-#                                         ONLINE_MINIMUM_BDT ONLINE_MINIMUM_USD
+#                                         ONLINE_MINIMUM_BDT ONLINE_MINIMUM_USD STORAGE_PROVIDER S3_BUCKET
+#                                         S3_REGION S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY (secret)
+#                                         S3_SERVICE_URL
 #   environment     ecommerce-<envName>   checks: branch control (refs/heads/main), exclusive lock
 parameters:
   - name: envName # staging | production
@@ -87,3 +89,9 @@ stages:
                     SHOP_HOST: $(SHOP_HOST)
                     ONLINE_MINIMUM_BDT: $(ONLINE_MINIMUM_BDT)
                     ONLINE_MINIMUM_USD: $(ONLINE_MINIMUM_USD)
+                    STORAGE_PROVIDER: $(STORAGE_PROVIDER)
+                    S3_BUCKET: $(S3_BUCKET)
+                    S3_REGION: $(S3_REGION)
+                    S3_ACCESS_KEY_ID: $(S3_ACCESS_KEY_ID)
+                    S3_SECRET_ACCESS_KEY: $(S3_SECRET_ACCESS_KEY)
+                    S3_SERVICE_URL: $(S3_SERVICE_URL)

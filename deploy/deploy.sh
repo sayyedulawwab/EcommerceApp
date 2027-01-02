@@ -21,6 +21,10 @@
 #               SHOP_HOST         the shop's hostname, without https://: /api/ on it goes to the API too, and the
 #                                 gateway sends the customer back to https://<it>; required with a store
 #               ONLINE_MINIMUM_BDT ONLINE_MINIMUM_USD   smallest total paid online (default 10 and 1)
+#               STORAGE_PROVIDER  S3 = store files in S3, which needs the four S3_ variables below (default:
+#                                 no file storage)
+#               S3_BUCKET S3_REGION S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY
+#               S3_SERVICE_URL    the address of an S3 emulator; leave unset for AWS
 #               SMOKE_INSECURE    true = no certificate check in the smoke test (Traefik's self-signed default
 #                                 certificate, before the server has a real one)
 #               API_IMAGE MIGRATIONS_IMAGE   local image names (default ecommerce-api, ecommerce-migrations)
@@ -47,7 +51,8 @@ val() { local v="${!1-}"; printf '%s' "${v:-${2-}}"; } # value of variable $1, o
 REQUIRED=(ENV_NAME IMAGE_TAG BUNDLE_DIR PUBLIC_HOST REDIS_DATABASE POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD JWT_SECRET_KEY)
 # Written to the release .env only when they have a value.
 OPTIONAL=(JWT_ISSUER JWT_AUDIENCE API_MEM_LIMIT SEED_SAMPLE_CATALOG
-  SSLCOMMERZ_STORE_ID SSLCOMMERZ_STORE_PASSWORD SSLCOMMERZ_GATEWAY_URL SHOP_HOST ONLINE_MINIMUM_BDT ONLINE_MINIMUM_USD)
+  SSLCOMMERZ_STORE_ID SSLCOMMERZ_STORE_PASSWORD SSLCOMMERZ_GATEWAY_URL SHOP_HOST ONLINE_MINIMUM_BDT ONLINE_MINIMUM_USD
+  STORAGE_PROVIDER S3_BUCKET S3_REGION S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY S3_SERVICE_URL)
 for k in "${REQUIRED[@]}"; do
   [[ -n "$(val "$k")" ]] || die "$k is not set (add it to the environment's variable group)"
 done
@@ -78,6 +83,16 @@ KEEP_IMAGES=6 # newest image tags kept per image, on top of every tag a kept rel
 (($(printf '%s' "$(val JWT_SECRET_KEY)" | wc -c) >= 32)) || die "JWT_SECRET_KEY must be at least 32 bytes (openssl rand -base64 48)"
 # So does a gateway store without the shop's address, which the gateway sends the customer back to.
 [[ -z "$(val SSLCOMMERZ_STORE_ID)" || -z "$(val SSLCOMMERZ_STORE_PASSWORD)" || -n "$SHOP_HOST" ]] || die "SHOP_HOST is required with a payment gateway store"
+# And file storage that is set up by halves.
+case "$(val STORAGE_PROVIDER)" in
+  "") ;;
+  S3)
+    for k in S3_BUCKET S3_REGION S3_ACCESS_KEY_ID S3_SECRET_ACCESS_KEY; do
+      [[ -n "$(val "$k")" ]] || die "$k is required when STORAGE_PROVIDER is S3"
+    done
+    ;;
+  *) die "STORAGE_PROVIDER must be S3, or unset to run without file storage" ;;
+esac
 # It goes into a Traefik rule and behind https://, so nothing but a hostname fits.
 [[ "$SHOP_HOST" =~ ^[A-Za-z0-9.-]*$ ]] || die "SHOP_HOST must be a hostname alone, without https://, a port or a path"
 

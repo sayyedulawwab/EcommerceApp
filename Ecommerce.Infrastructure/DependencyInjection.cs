@@ -1,4 +1,5 @@
-﻿using Ecommerce.Application.Abstractions.Auth;
+﻿using Amazon.S3;
+using Ecommerce.Application.Abstractions.Auth;
 using Ecommerce.Application.Abstractions.Data;
 using Ecommerce.Application.Abstractions.Emails;
 using Ecommerce.Application.Abstractions.Payments;
@@ -176,11 +177,15 @@ public static class DependencyInjection
 
         // The provider is chosen on first use, not here: configuration is not complete yet at registration.
         services.AddSingleton<IFileStorage>(sp =>
-            sp.GetRequiredService<IOptions<StorageOptions>>().Value.Provider == StorageOptions.AzureProvider
-                ? ActivatorUtilities.CreateInstance<AzureBlobFileStorage>(sp)
-                : new UnavailableFileStorage());
+            sp.GetRequiredService<IOptions<StorageOptions>>().Value.Provider switch
+            {
+                StorageOptions.AzureProvider => ActivatorUtilities.CreateInstance<AzureBlobFileStorage>(sp),
+                StorageOptions.S3Provider => ActivatorUtilities.CreateInstance<S3FileStorage>(sp),
+                _ => new UnavailableFileStorage()
+            });
 
         services.AddSingleton(sp => AzureBlobFileStorage.CreateContainerClient(sp.GetRequiredService<IOptions<StorageOptions>>().Value.Azure));
+        services.AddSingleton<IAmazonS3>(sp => S3FileStorage.CreateClient(sp.GetRequiredService<IOptions<StorageOptions>>().Value.S3));
 
         services.AddHostedService<StorageStartup>();
     }

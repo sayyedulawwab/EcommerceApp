@@ -1,4 +1,6 @@
-﻿using Ecommerce.Application.Abstractions.Auth;
+﻿using DotNet.Testcontainers.Builders;
+using DotNet.Testcontainers.Containers;
+using Ecommerce.Application.Abstractions.Auth;
 using Ecommerce.Application.Abstractions.Emails;
 using Ecommerce.Domain.Shop;
 using Ecommerce.Infrastructure;
@@ -36,6 +38,11 @@ public sealed class IntegrationTestFactory
 
     private readonly AzuriteContainer _azurite;
 
+    // Floci, an S3 emulator.
+    private readonly IContainer _floci;
+
+    private const int FlociPort = 4566;
+
     private ConnectionMultiplexer _redisConnection = default!;
 
     private DatabaseReset _databaseReset = default!;
@@ -54,6 +61,17 @@ public sealed class IntegrationTestFactory
 
     public string ConnectionString => _postgres.GetConnectionString();
 
+    // The settings of a host that stores files in Floci instead of Azurite. Floci accepts any key.
+    public Dictionary<string, string?> S3StorageSettings() => new()
+    {
+        ["Storage:Provider"] = "S3",
+        ["Storage:S3:Bucket"] = "test-files",
+        ["Storage:S3:Region"] = "us-east-1",
+        ["Storage:S3:AccessKeyId"] = "test",
+        ["Storage:S3:SecretAccessKey"] = "test",
+        ["Storage:S3:ServiceUrl"] = $"http://{_floci.Hostname}:{_floci.GetMappedPublicPort(FlociPort)}"
+    };
+
     public IntegrationTestFactory()
     {
         _postgres = new PostgreSqlBuilder("postgres:18.6")
@@ -68,13 +86,19 @@ public sealed class IntegrationTestFactory
         _azurite = new AzuriteBuilder("mcr.microsoft.com/azure-storage/azurite:3.38.0")
             .Build();
 
+        // Pinned by digest too, so what the tag points at can't change under the tests.
+        _floci = new ContainerBuilder("floci/floci:2.7.0@sha256:a1e100040c3930a17ac3cf475a26688bd9c11b87ddfed37a3064259312338687")
+            .WithPortBinding(FlociPort, assignRandomHostPort: true)
+            .WithWaitStrategy(Wait.ForUnixContainer().UntilHttpRequestIsSucceeded(request => request.ForPort(FlociPort).ForPath("/_floci/health")))
+            .Build();
+
         // The auth cookies are Secure, and the clients' cookie jar only sends Secure cookies over https.
         ClientOptions.BaseAddress = new Uri("https://localhost");
     }
 
     public async ValueTask InitializeAsync()
     {
-        await Task.WhenAll(_postgres.StartAsync(), _redis.StartAsync(), _azurite.StartAsync());
+        await Task.WhenAll(_postgres.StartAsync(), _redis.StartAsync(), _azurite.StartAsync(), _floci.StartAsync());
 
         // allowAdmin lets the reset flush the cache between tests.
         _redisConnection = await ConnectionMultiplexer.ConnectAsync($"{_redis.GetConnectionString()},allowAdmin=true");
@@ -217,6 +241,8 @@ public sealed class IntegrationTestFactory
         await _redis.DisposeAsync();
 
         await _azurite.DisposeAsync();
+
+        await _floci.DisposeAsync();
 
         await base.DisposeAsync();
     }

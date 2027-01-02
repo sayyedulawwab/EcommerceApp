@@ -16,7 +16,7 @@ Migrations/                 EF generated code: never hand-edit
 Payments/                   SslCommerzPaymentGateway, SslCommerzOptions (+ Setup, Validator), OnlinePaymentOptionsSetup, UnfinishedPaymentsJob
 Repositories/               Dapper query repositories ({Entity}QueryRepository)
 Shop/                       ShopOptionsSetup (the options and their validator are in Application)
-Storage/                    AzureBlobFileStorage, UnavailableFileStorage, StorageStartup, StorageOptions (+ Setup, Validator)
+Storage/                    AzureBlobFileStorage, S3FileStorage, UnavailableFileStorage, StorageStartup, StorageOptions (+ Setup, Validator)
 DependencyInjection.cs      AddInfrastructure(services, configuration)
 ```
 
@@ -166,8 +166,9 @@ internal sealed class ProductQueryRepository(NpgsqlDataSource dataSource) : IPro
 | `I{Entity}QueryRepository` → `{Entity}QueryRepository` | Scoped | Registered explicitly, one line each                     |
 | `NpgsqlDataSource`                       | Singleton  | Owns the pool; `OpenConnectionAsync` for Dapper           |
 | `IJwtService`, `IAuthService`                     | Singleton  |                                                          |
-| `IFileStorage`                                    | Singleton  | `AzureBlobFileStorage` or `UnavailableFileStorage`, by `Storage:Provider` |
+| `IFileStorage`                                    | Singleton  | `AzureBlobFileStorage`, `S3FileStorage` or `UnavailableFileStorage`, by `Storage:Provider` |
 | `BlobContainerClient`                             | Singleton  | `Storage:Azure:*`; resolved only when the provider is `Azure` |
+| `IAmazonS3`                                       | Singleton  | `Storage:S3:*`; resolved only when the provider is `S3`  |
 | `IPaymentGateway`                                 | Transient  | `SslCommerzPaymentGateway`, a typed `HttpClient` |
 
 ---
@@ -183,10 +184,10 @@ internal sealed class ProductQueryRepository(NpgsqlDataSource dataSource) : IPro
 
 ## File storage
 
-- Handlers take `IFileStorage`. A missing key on read is `FileStorageErrors.NotFound`; storage that can't be reached is `FileStorageErrors.Unavailable` (503). A cancelled call throws, and so does any other refusal (a wrong key, or a missing container on save and read): that is a setup mistake. Deleting succeeds when there is nothing to delete, also when the container is missing.
-- `Storage:Provider` is `Azure` or empty. Empty: the app starts, logs one warning, and every call answers unavailable. An unknown value, or `Azure` without `Storage:Azure:ConnectionString` and `Storage:Azure:Container`, stops the start (`StorageOptionsValidator`).
-- The Azure client tries twice, with a 3 s network timeout. Saving has its own limit of 30 s for the whole call, retry included, because sending a 5 MB file in 3 s would need 1.7 MB/s to the storage.
-- `StorageStartup` creates the container **in Development only**. Elsewhere it is created with the storage account.
+- Handlers take `IFileStorage`. A missing key on read is `FileStorageErrors.NotFound`; storage that can't be reached is `FileStorageErrors.Unavailable` (503). A cancelled call throws, and so does any other refusal (a wrong key, or a missing container or bucket on save and read): that is a setup mistake. Deleting succeeds when there is nothing to delete, also when the container or bucket is missing. On AWS, a key that may not list the bucket gets 403 for a missing file, so reading it throws instead of answering not found.
+- `Storage:Provider` is `Azure`, `S3` or empty. Empty: the app starts, logs one warning, and every call answers unavailable. An unknown value, `Azure` without `Storage:Azure:ConnectionString` and `Storage:Azure:Container`, or `S3` without `Storage:S3:Bucket`, `Region`, `AccessKeyId` and `SecretAccessKey`, stops the start (`StorageOptionsValidator`). `Storage:S3:ServiceUrl` is only for an emulator.
+- Both clients try twice, each try limited to 3 s. For S3 that ends when the answer starts: reading the content has no limit of its own, and stops when the caller leaves. Saving has its own limit of 30 s for the whole call, retry included, because sending a 5 MB file in 3 s would need 1.7 MB/s to the storage.
+- `StorageStartup` creates the container, or the bucket of an emulator (`ServiceUrl` set), **in Development only**. Elsewhere they are created with the account.
 - There is no health check for storage: `/health` stays `Healthy` while it is down.
 - A new provider implements `IFileStorage` and gets a subclass of `FileStorageContractTests` in the integration tests.
 
@@ -242,6 +243,6 @@ Everything goes through the domain factories.
 - **`SampleCatalogSeeder`** (a hosted service, any environment): with `SampleData:SeedCatalog` `true` and `products` empty, saves the 12 categories and 48 products of `Data/SampleCatalog/catalog.json`. A category with the same name, or else the same code (both are unique), is reused. It adds no users. `appsettings.Development.json` turns it on.
   - One transaction holds `pg_try_advisory_xact_lock`, so of two instances starting at once one seeds and the other starts without waiting. A failure leaves no rows and is logged; the next start tries again. A catalog file that isn't valid stops the start (`InvalidDataException`).
   - It also gives the shop the opening picture of `catalog.json` (`openingPicture`: a wide and a phone picture, and price tags by product name), after the products' pictures and in the same transaction. A shop that already has one keeps it, and storage that doesn't take the pictures leaves it without.
-  - Pictures are saved through `IFileStorage` before the rows commit. Storage that is off, unavailable or too slow (20 s for all pictures) ends the pictures there: the products are saved, and the rest have none. A wrong key or a missing container throws instead, so nothing is seeded until it is fixed. Files can stay unused in storage when the commit fails.
+  - Pictures are saved through `IFileStorage` before the rows commit. Storage that is off, unavailable or too slow (20 s for all pictures) ends the pictures there: the products are saved, and the rest have none. A wrong key or a missing container or bucket throws instead, so nothing is seeded until it is fixed. Files can stay unused in storage when the commit fails.
   - Registered after `StorageStartup`, which creates the container in Development.
 - The pictures are copied to the output and publish folders (`Ecommerce.Infrastructure.csproj`), so to the API's image. A new picture needs a line in `SOURCES.md` (`SampleCatalogTests`).

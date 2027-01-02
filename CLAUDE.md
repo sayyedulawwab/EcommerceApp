@@ -45,7 +45,7 @@ dotnet test --project Ecommerce.Application.UnitTests/Ecommerce.Application.Unit
 # Architecture tests (layer dependencies, ArchUnitNET)
 dotnet test --project Ecommerce.ArchitectureTests/Ecommerce.ArchitectureTests.csproj
 
-# Integration tests (Docker must be running: Testcontainers starts postgres:18.6, redis:8.10.3 and Azurite 3.38.0)
+# Integration tests (Docker must be running: Testcontainers starts postgres:18.6, redis:8.10.3, Azurite 3.38.0 and Floci 2.7.0)
 dotnet test --project Ecommerce.IntegrationTests/Ecommerce.IntegrationTests.csproj
 
 # Add an EF migration (EF tools package lives in the API project)
